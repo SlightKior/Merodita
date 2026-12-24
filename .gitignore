@@ -2,7 +2,6 @@
 /data/
 /耳机图片/
 /频响曲线/
-Sonnetico.jpg
 /data-test/
 /.testdata/
 
@@ -12,7 +11,6 @@ Sonnetico.jpg
 /dist/
 /release/
 /release_build/
-/Sonnet.spec
 *.spec
 *.pyc
 __pycache__/
@@ -26,10 +24,3 @@ build-onedir.log
 /docs/library.png
 /docs/photos.png
 /docs/shortcut_settings.png
-
-sonnet-icon.ico
-
-# Merodita-era local generated files
-/Merodita.spec
-merodita-icon.ico
-Merodita.jpg
