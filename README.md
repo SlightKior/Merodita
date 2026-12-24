@@ -6,6 +6,16 @@
 
 > 截图使用仓库内的演示脚本生成，封面、耳机插画和音频均为合成素材。
 
+## 下载
+
+Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Releases](https://github.com/SlightKior/SonnetAudio/releases)：
+
+- `SonnetSetup-2.10.0.exe`：安装版，当前用户安装，不需要管理员权限
+- `SonnetPortable-2.10.0.exe`：单文件便携版，不需要安装
+- `SHA256SUMS.txt` 与 `THIRD_PARTY_NOTICES.txt`：校验值和第三方许可
+
+发行文件目前未做代码签名，Windows SmartScreen 可能提示“未知发布者”。
+
 ## 功能
 
 - 本地音乐库、播放队列、歌单、喜欢和搜索
