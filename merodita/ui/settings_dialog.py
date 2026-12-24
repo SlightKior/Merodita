@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QFontComboBox,
     QFormLayout,
     QFrame,
@@ -41,6 +42,9 @@ class SettingsDialog(FramelessDialog):
         theme: str = "blue",
         shortcuts: dict[str, list[str]] | None = None,
         close_action: str = "exit",
+        balance: float = 0.0,
+        left_trim_db: float = 0.0,
+        right_trim_db: float = 0.0,
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -173,6 +177,56 @@ class SettingsDialog(FramelessDialog):
         general_layout.addStretch(1)
         self.tabs.addTab(general, "常规")
 
+        self.channel_page = QWidget()
+        channel_layout = QVBoxLayout(self.channel_page)
+        channel_layout.setContentsMargins(0, 12, 0, 4)
+        channel_layout.setSpacing(14)
+        channel_panel = QFrame()
+        channel_panel.setObjectName("Panel")
+        channel_form = QFormLayout(channel_panel)
+        channel_form.setContentsMargins(18, 16, 18, 16)
+        channel_form.setHorizontalSpacing(18)
+        channel_form.setVerticalSpacing(14)
+        channel_title = QLabel("声道平衡与左右耳微调")
+        channel_title.setObjectName("SideTitle")
+        channel_form.addRow(channel_title)
+
+        self.balance_spin = QDoubleSpinBox()
+        self.balance_spin.setRange(-100.0, 100.0)
+        self.balance_spin.setDecimals(0)
+        self.balance_spin.setSingleStep(5.0)
+        self.balance_spin.setSuffix(" %")
+        self.balance_spin.setValue(float(balance) * 100.0)
+        self.balance_spin.setToolTip("负数偏左耳，正数偏右耳，0 为居中")
+        channel_form.addRow("左右平衡", self.balance_spin)
+
+        self.left_trim_spin = QDoubleSpinBox()
+        self.left_trim_spin.setRange(-12.0, 12.0)
+        self.left_trim_spin.setDecimals(1)
+        self.left_trim_spin.setSingleStep(0.5)
+        self.left_trim_spin.setSuffix(" dB")
+        self.left_trim_spin.setValue(float(left_trim_db))
+        channel_form.addRow("左耳微调", self.left_trim_spin)
+
+        self.right_trim_spin = QDoubleSpinBox()
+        self.right_trim_spin.setRange(-12.0, 12.0)
+        self.right_trim_spin.setDecimals(1)
+        self.right_trim_spin.setSingleStep(0.5)
+        self.right_trim_spin.setSuffix(" dB")
+        self.right_trim_spin.setValue(float(right_trim_db))
+        channel_form.addRow("右耳微调", self.right_trim_spin)
+
+        channel_note = QLabel(
+            "负值降低该侧，正值提高该侧。左右平衡和独立微调作用于整条播放链路，"
+            "A/B 原声也会同步应用，避免 A/B 之间出现声道偏差。"
+        )
+        channel_note.setObjectName("DialogMuted")
+        channel_note.setWordWrap(True)
+        channel_form.addRow(channel_note)
+        channel_layout.addWidget(channel_panel)
+        channel_layout.addStretch(1)
+        self.tabs.addTab(self.channel_page, "声道")
+
         self.shortcut_page = QWidget()
         shortcut_layout = QVBoxLayout(self.shortcut_page)
         shortcut_layout.setContentsMargins(0, 12, 0, 4)
@@ -213,6 +267,13 @@ class SettingsDialog(FramelessDialog):
             str(self.theme_combo.currentData() or "blue"),
             self.shortcut_editor.bindings(),
             str(self.close_action_combo.currentData() or "exit"),
+        )
+
+    def channel_values(self) -> tuple[float, float, float]:
+        return (
+            float(self.balance_spin.value()) / 100.0,
+            float(self.left_trim_spin.value()),
+            float(self.right_trim_spin.value()),
         )
 
     def _open_data_dir(self) -> None:

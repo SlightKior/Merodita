@@ -57,6 +57,8 @@ class Track:
     codec: str = ""
     cover: Optional[Cover] = None
     favorite: bool = False
+    play_count: int = 0
+    added_at: str = ""
 
     @property
     def cover_id(self) -> Optional[int]:

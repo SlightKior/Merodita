@@ -12,6 +12,7 @@ from typing import Callable
 
 import numpy as np
 
+from .audio_fx import AudioFxSettings, apply_audio_fx
 from .audio_io import (
     AudioDecodeError,
     DecodedAudio,
@@ -53,6 +54,7 @@ class RenderRequest:
     segments: list[SegmentDraft]
     crossfade_ms: int
     manual_eq: ManualEq = field(default_factory=default_manual_eq)
+    audio_fx: AudioFxSettings | None = None
     progress: Callable[[str], None] | None = field(default=None, repr=False, compare=False)
     should_cancel: Callable[[], bool] | None = field(default=None, repr=False, compare=False)
 
@@ -348,11 +350,20 @@ class RenderEngine:
             if request.should_cancel and request.should_cancel():
                 raise RenderCancelled()
 
+        fx_changed = request.audio_fx is not None and request.audio_fx.active
+        if fx_changed:
+            if request.progress:
+                request.progress("正在应用 Crossfeed 与声道设置")
+            processed = apply_audio_fx(processed, sample_rate, request.audio_fx)
+            dry = apply_audio_fx(dry, sample_rate, request.audio_fx)
+            if request.should_cancel and request.should_cancel():
+                raise RenderCancelled()
+
         loudness_gain_db = 0.0
         reference_lufs: float | None = None
         normalized_lufs: float | None = None
         loudness_matched = False
-        processed_changed = not bypass_all or manual_changed
+        processed_changed = not bypass_all or manual_changed or fx_changed
         if processed_changed:
             if request.progress:
                 request.progress("正在匹配原声响度")
@@ -451,4 +462,5 @@ class RenderEngine:
             ),
             int(request.crossfade_ms),
             request.manual_eq.cache_key(),
+            request.audio_fx.cache_key() if request.audio_fx is not None else None,
         )

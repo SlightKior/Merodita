@@ -93,7 +93,8 @@ class Repository:
                 codec TEXT NOT NULL DEFAULT '',
                 cover_id INTEGER REFERENCES covers(id) ON DELETE SET NULL,
                 added_at TEXT NOT NULL,
-                favorite INTEGER NOT NULL DEFAULT 0
+                favorite INTEGER NOT NULL DEFAULT 0,
+                play_count INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS scenes (
@@ -134,6 +135,7 @@ class Repository:
             """
         )
         self._ensure_column("tracks", "favorite", "INTEGER NOT NULL DEFAULT 0")
+        self._ensure_column("tracks", "play_count", "INTEGER NOT NULL DEFAULT 0")
         self._ensure_column("segments", "manual_gain_db", "REAL NOT NULL DEFAULT 0.0")
         self.connection.commit()
 
@@ -399,6 +401,8 @@ class Repository:
             codec=row["codec"],
             cover=cover,
             favorite=bool(row["favorite"]),
+            play_count=int(row["play_count"] or 0) if "play_count" in row.keys() else 0,
+            added_at=str(row["added_at"] or ""),
         )
 
     _TRACK_SELECT = """
@@ -483,6 +487,16 @@ class Repository:
             "UPDATE tracks SET favorite = ? WHERE id = ?", (1 if favorite else 0, track_id)
         )
         self.connection.commit()
+
+    def increment_play_count(self, track_id: int) -> int:
+        self.connection.execute(
+            "UPDATE tracks SET play_count = play_count + 1 WHERE id = ?", (track_id,)
+        )
+        self.connection.commit()
+        row = self.connection.execute(
+            "SELECT play_count FROM tracks WHERE id = ?", (track_id,)
+        ).fetchone()
+        return int(row["play_count"] or 0) if row else 0
 
     # 歌单
 

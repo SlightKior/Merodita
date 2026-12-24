@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import logging
 import random
 import sys
@@ -45,6 +46,12 @@ from PySide6.QtWidgets import (
 )
 
 from .. import APP_NAME
+from ..audio_fx import (
+    CROSSFEED_PRESET_LABELS,
+    AudioFxSettings,
+    load_audio_fx,
+    save_audio_fx,
+)
 from ..db import Repository
 from ..library import LibraryService
 from ..curves import CurveData, load_curve_file
@@ -71,6 +78,7 @@ from ..timeline import (
 )
 from .app_dialogs import AppMessageBox as QMessageBox
 from .app_dialogs import ask_text
+from .crossfeed_dialog import CrossfeedDialog
 from .dialogs import CurveCompareDialog
 from .library_dialog import LibraryDialog, choose_open_files
 from .manual_eq_panel import ManualEqPanel
@@ -116,6 +124,14 @@ PLAY_MODES = [
     ("loop_one", "单曲循环"),
     ("shuffle", "随机播放"),
 ]
+LIBRARY_SORTS = [
+    ("added_desc", "添加时间"),
+    ("artist", "歌手"),
+    ("title", "歌曲名"),
+    ("plays", "播放次数"),
+    ("album", "专辑名"),
+]
+LEFT_MODES = [("library", "歌曲库"), ("queue", "当前播放队列")]
 logger = logging.getLogger(__name__)
 
 
@@ -134,6 +150,7 @@ class MainWindow(QMainWindow):
         self.settings = QSettings(str(paths.settings_path), QSettings.IniFormat)
         self._ui_font_size = load_ui_font(paths.settings_path)[1]
         self._manual_eq = load_manual_eq(paths.settings_path)
+        self._audio_fx = load_audio_fx(paths.settings_path)
         close_action = str(self.settings.value("ui/close_action", "exit") or "exit")
         self._close_action = close_action if close_action in {"exit", "tray"} else "exit"
         self._tray_icon: QSystemTrayIcon | None = None
@@ -148,9 +165,15 @@ class MainWindow(QMainWindow):
         self._headphones: list[Headphone] = []
         self._all_tracks: list[Track] = []
         self._tracks: list[Track] = []
+        self._queue_ids: list[int] = []
         self._playlists: list[Playlist] = []
         self._playlist_id: int | None = None
         self._favorites_only = False
+        left_mode = str(self.settings.value("ui/left_mode", "library") or "library")
+        self._left_mode = left_mode if left_mode in {key for key, _ in LEFT_MODES} else "library"
+        sort_key = str(self.settings.value("ui/library_sort", "added_desc") or "added_desc")
+        self._library_sort = sort_key if sort_key in {key for key, _ in LIBRARY_SORTS} else "added_desc"
+        self._play_counted = False
         play_mode = str(self.settings.value("playback/mode", "list_loop") or "list_loop")
         self._play_mode = play_mode if play_mode in {mode for mode, _ in PLAY_MODES} else "list_loop"
         self._shuffle_order: list[int] = []
@@ -270,7 +293,8 @@ class MainWindow(QMainWindow):
 
         header = QHBoxLayout()
         header.setSpacing(6)
-        header.addWidget(self._side_title("音乐库"))
+        self.library_title_label = self._side_title("音乐库")
+        header.addWidget(self.library_title_label)
         self.library_count_label = QLabel("")
         self.library_count_label.setObjectName("SideMuted")
         header.addWidget(self.library_count_label)
@@ -288,6 +312,21 @@ class MainWindow(QMainWindow):
         header.addWidget(self.new_playlist_button)
         header.addWidget(self.manage_playlist_button)
         layout.addLayout(header)
+
+        left_mode_row = QHBoxLayout()
+        left_mode_row.setSpacing(6)
+        self.library_mode_button = QPushButton("歌曲库")
+        self.queue_mode_button = QPushButton("当前播放队列")
+        for button, key, _label in (
+            (self.library_mode_button, "library", "歌曲库"),
+            (self.queue_mode_button, "queue", "当前播放队列"),
+        ):
+            button.setObjectName("GhostButton")
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, mode=key: self._set_left_mode(mode))
+            left_mode_row.addWidget(button, 1)
+        layout.addLayout(left_mode_row)
 
         mode_row = QHBoxLayout()
         mode_row.setSpacing(8)
@@ -314,7 +353,8 @@ class MainWindow(QMainWindow):
 
         playlist_row = QHBoxLayout()
         playlist_row.setSpacing(8)
-        playlist_row.addWidget(self._side_field_label("列表"))
+        self.playlist_label = self._side_field_label("列表")
+        playlist_row.addWidget(self.playlist_label)
         self.playlist_combo = QComboBox()
         self.playlist_combo.setSizeAdjustPolicy(
             QComboBox.AdjustToMinimumContentsLengthWithIcon
@@ -324,6 +364,19 @@ class MainWindow(QMainWindow):
         self.playlist_combo.currentIndexChanged.connect(self._on_playlist_changed)
         playlist_row.addWidget(self.playlist_combo, 1)
         layout.addLayout(playlist_row)
+
+        sort_row = QHBoxLayout()
+        sort_row.setSpacing(8)
+        sort_row.addWidget(self._side_field_label("排序"))
+        self.sort_combo = QComboBox()
+        for key, label in LIBRARY_SORTS:
+            self.sort_combo.addItem(label, key)
+        self.sort_combo.setCurrentIndex(max(0, self.sort_combo.findData(self._library_sort)))
+        style_combo_popup(self.sort_combo)
+        self.sort_combo.currentIndexChanged.connect(self._on_sort_changed)
+        sort_row.addWidget(self.sort_combo, 1)
+        layout.addLayout(sort_row)
+        self._update_left_mode_ui()
 
         self.track_list = TrackListWidget()
         self.track_list.setObjectName("TrackList")
@@ -418,6 +471,14 @@ class MainWindow(QMainWindow):
         self.top_library_button.setCursor(Qt.PointingHandCursor)
         self.top_library_button.clicked.connect(lambda: self._open_library(0))
         layout.addWidget(self.top_library_button)
+
+        self.top_crossfeed_button = QPushButton("Crossfeed")
+        self.top_crossfeed_button.setObjectName("TopBarButton")
+        self.top_crossfeed_button.setCursor(Qt.PointingHandCursor)
+        self.top_crossfeed_button.setToolTip("打开 Crossfeed 预设与手动参数")
+        self.top_crossfeed_button.clicked.connect(self._open_crossfeed)
+        layout.addWidget(self.top_crossfeed_button)
+        self._update_crossfeed_button()
 
         self.top_settings_button = QPushButton("设置")
         self.top_settings_button.setObjectName("TopBarButton")
@@ -805,6 +866,7 @@ class MainWindow(QMainWindow):
         self._headphones = self.repository.list_headphones()
         self._all_tracks = self.repository.list_tracks()
         self._load_playlists(initial=True)
+        self._load_queue_state()
 
         sidebar_visible = self._setting_bool("ui/sidebar_visible", True)
         self._set_sidebar_visible(sidebar_visible, animate=False, persist=False)
@@ -816,10 +878,10 @@ class MainWindow(QMainWindow):
 
         last_track_id = self._setting_int("playback/last_track_id", None)
         track = self._track_by_id(last_track_id)
-        if track is not None and all(item.id != track.id for item in self._tracks):
+        if track is not None and all(item.id != track.id for item in self._queue_tracks()):
             track = None
-        if track is None and self._tracks:
-            track = self._tracks[0]
+        if track is None and self._queue_tracks():
+            track = self._queue_tracks()[0]
         if track is None:
             track = self._track_by_id(last_track_id)
         if track is None and self._all_tracks:
@@ -909,15 +971,94 @@ class MainWindow(QMainWindow):
                     for token in tokens
                 )
             ]
+        self._tracks = self._sort_tracks(self._tracks)
         self._regenerate_shuffle_order()
+
+    def _sort_tracks(self, tracks: list[Track]) -> list[Track]:
+        key = self._library_sort
+        if key == "artist":
+            return sorted(tracks, key=lambda t: ((t.artist or "").casefold(), t.album.casefold(), t.title.casefold(), t.id))
+        if key == "title":
+            return sorted(tracks, key=lambda t: (t.title.casefold(), (t.artist or "").casefold(), t.id))
+        if key == "album":
+            return sorted(tracks, key=lambda t: ((t.album or "").casefold(), (t.artist or "").casefold(), t.title.casefold(), t.id))
+        if key == "plays":
+            return sorted(tracks, key=lambda t: (-int(t.play_count or 0), (t.artist or "").casefold(), t.title.casefold(), t.id))
+        return sorted(tracks, key=lambda t: (t.added_at or "", t.id), reverse=True)
+
+    def _queue_tracks(self) -> list[Track]:
+        result = []
+        for track_id in self._queue_ids:
+            track = self._track_by_id(track_id)
+            if track is not None:
+                result.append(track)
+        return result
+
+    def _display_tracks(self) -> list[Track]:
+        return self._queue_tracks() if self._left_mode == "queue" else self._tracks
+
+    def _load_queue_state(self) -> None:
+        valid = {track.id for track in self._all_tracks}
+        saved = []
+        raw = self.settings.value("playback/queue", "")
+        if raw:
+            try:
+                parsed = json.loads(str(raw))
+                if isinstance(parsed, list):
+                    saved = [int(value) for value in parsed if int(value) in valid]
+            except (TypeError, ValueError, json.JSONDecodeError):
+                saved = []
+        self._queue_ids = saved or [track.id for track in self._tracks]
+        self._regenerate_shuffle_order()
+
+    def _save_queue_state(self) -> None:
+        self.settings.setValue("playback/queue", json.dumps(self._queue_ids))
+        self.settings.sync()
 
     def _regenerate_shuffle_order(self) -> None:
         if self._play_mode != "shuffle":
             self._shuffle_order = []
             return
-        order = [track.id for track in self._tracks]
+        order = [track.id for track in self._queue_tracks()] if self._queue_ids else [track.id for track in self._tracks]
         random.shuffle(order)
         self._shuffle_order = order
+
+    def _update_left_mode_ui(self) -> None:
+        if not hasattr(self, "sort_combo"):
+            return
+        library = self._left_mode == "library"
+        self.library_mode_button.setChecked(library)
+        self.queue_mode_button.setChecked(not library)
+        self.search_edit.setVisible(library)
+        self.playlist_label.setVisible(library)
+        self.playlist_combo.setVisible(library)
+        self.new_playlist_button.setVisible(library)
+        self.manage_playlist_button.setVisible(library)
+        self.library_title_label.setText("音乐库" if library else "当前播放队列")
+
+    def _set_left_mode(self, mode: str) -> None:
+        if mode not in {key for key, _ in LEFT_MODES}:
+            return
+        self._left_mode = mode
+        self.settings.setValue("ui/left_mode", mode)
+        self._update_left_mode_ui()
+        self._rebuild_track_list()
+        self._update_queue_actions()
+
+    def _on_sort_changed(self, _index: int) -> None:
+        key = str(self.sort_combo.currentData() or "added_desc")
+        if key not in {item for item, _ in LIBRARY_SORTS}:
+            return
+        self._library_sort = key
+        self.settings.setValue("ui/library_sort", key)
+        if self._left_mode == "queue":
+            ordered = self._sort_tracks(self._queue_tracks())
+            self._queue_ids = [track.id for track in ordered]
+            self._save_queue_state()
+            self._regenerate_shuffle_order()
+        else:
+            self._refresh_queue_tracks()
+        self._rebuild_track_list()
 
     def _update_queue_actions(self) -> None:
         if not hasattr(self, "remove_track_button"):
@@ -951,14 +1092,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue("ui/favorites_only", self._favorites_only)
         self._refresh_queue_tracks()
         self._update_queue_actions()
-        current = self._current_track
-        if current is not None and any(track.id == current.id for track in self._tracks):
-            self._rebuild_track_list()
-            return
-        if self._tracks and not self.player.playing:
-            self._load_track(self._tracks[0].id, autoplay=False)
-        else:
-            self._rebuild_track_list()
+        self._rebuild_track_list()
 
     def _on_search_text_changed(self, _text: str) -> None:
         self._search_timer.start()
@@ -1026,7 +1160,8 @@ class MainWindow(QMainWindow):
         self.track_list.clear()
         current_id = self._current_track.id if self._current_track else None
         selected_row = -1
-        for index, track in enumerate(self._tracks):
+        display_tracks = self._display_tracks()
+        for index, track in enumerate(display_tracks):
             item = QListWidgetItem()
             item.setData(TRACK_ID_ROLE, track.id)
             item.setData(TRACK_TITLE_ROLE, track.title)
@@ -1050,7 +1185,7 @@ class MainWindow(QMainWindow):
             self.track_list.setCurrentRow(selected_row)
         self.track_list.blockSignals(False)
         if hasattr(self, "library_count_label"):
-            self.library_count_label.setText(f"{len(self._tracks)} 首")
+            self.library_count_label.setText(f"{len(display_tracks)} 首")
         self._updating_ui = False
 
     def _update_track_indicators(self) -> None:
@@ -1110,12 +1245,73 @@ class MainWindow(QMainWindow):
 
     def _on_track_double_clicked(self, item: QListWidgetItem) -> None:
         self._hide_track_preview()
-        track_id = item.data(TRACK_ID_ROLE)
+        track_id = int(item.data(TRACK_ID_ROLE))
+        if self._left_mode == "library":
+            self._set_queue_from_library()
+        self._play_now(track_id)
+
+    def _set_queue_from_library(self) -> None:
+        self._queue_ids = [track.id for track in self._tracks]
+        self._save_queue_state()
+        self._regenerate_shuffle_order()
+        if self._left_mode == "queue":
+            self._rebuild_track_list()
+
+    def _queue_add_next(self, track_id: int) -> None:
+        queue = list(self._queue_ids)
+        current_id = self._current_track.id if self._current_track is not None else None
+        if current_id is not None and current_id in queue:
+            index = queue.index(current_id)
+            if index + 1 < len(queue) and queue[index + 1] == track_id:
+                self._set_status("这首歌已经在下一首")
+                return
+            queue.insert(index + 1, track_id)
+        else:
+            queue.insert(0, track_id)
+        self._queue_ids = queue
+        self._save_queue_state()
+        self._regenerate_shuffle_order()
+        if self._play_mode == "shuffle":
+            order = [value for value in self._shuffle_order if value != track_id]
+            if current_id is not None and current_id in order:
+                order.insert(order.index(current_id) + 1, track_id)
+            else:
+                order.insert(0, track_id)
+            self._shuffle_order = order
+        if self._left_mode == "queue":
+            self._rebuild_track_list()
+        track = self._track_by_id(track_id)
+        self._set_status(f"下一首播放：{track.title if track else track_id}")
+
+    def _queue_append(self, track_id: int) -> None:
+        self._queue_ids = [*self._queue_ids, track_id]
+        self._save_queue_state()
+        self._regenerate_shuffle_order()
+        if self._play_mode == "shuffle":
+            order = [value for value in self._shuffle_order if value != track_id]
+            order.append(track_id)
+            self._shuffle_order = order
+        if self._left_mode == "queue":
+            self._rebuild_track_list()
+        track = self._track_by_id(track_id)
+        self._set_status(f"已添加到队列末尾：{track.title if track else track_id}")
+
+    def _queue_play_now(self, track_id: int) -> None:
+        if self._left_mode == "library":
+            self._set_queue_from_library()
+        self._play_now(track_id)
+        if self._left_mode == "queue":
+            self._rebuild_track_list()
+
+    def _play_now(self, track_id: int) -> None:
+        track = self._track_by_id(track_id)
+        if track is None:
+            return
         if self._current_track is not None and track_id == self._current_track.id:
             if not self.player.playing:
                 self._toggle_play()
-        else:
-            self._load_track(track_id, autoplay=True)
+            return
+        self._load_track(track_id, autoplay=True)
 
     # 曲目加载
 
@@ -1149,6 +1345,7 @@ class MainWindow(QMainWindow):
         self._current_result = None
         self._finished_handled = False
         self._current_track = track
+        self._play_counted = False
         self._clear_timeline_history()
         self._playhead_ms = 0
         self._pending_position_ms = 0
@@ -1505,6 +1702,47 @@ class MainWindow(QMainWindow):
         self._update_stage()
         self._request_render()
 
+    def _update_crossfeed_button(self) -> None:
+        if not hasattr(self, "top_crossfeed_button"):
+            return
+        preset = self._audio_fx.crossfeed_preset
+        active = preset != "off"
+        self.top_crossfeed_button.setText(
+            "Crossfeed" if not active else f"Crossfeed {CROSSFEED_PRESET_LABELS.get(preset, '')}"
+        )
+        self.top_crossfeed_button.setProperty("crossfeedActive", "true" if active else "false")
+        self.top_crossfeed_button.style().unpolish(self.top_crossfeed_button)
+        self.top_crossfeed_button.style().polish(self.top_crossfeed_button)
+        self.top_crossfeed_button.setToolTip(
+            "Crossfeed 关闭" if not active else f"Crossfeed 已启用：{CROSSFEED_PRESET_LABELS.get(preset, '')}"
+        )
+
+    def _open_crossfeed(self) -> None:
+        dialog = CrossfeedDialog(self._audio_fx, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self._audio_fx = dialog.value()
+        save_audio_fx(self.paths.settings_path, self._audio_fx)
+        self._update_crossfeed_button()
+        if self._current_track is not None and self._scene is not None:
+            self._request_render()
+        self._set_status(
+            "Crossfeed：" + CROSSFEED_PRESET_LABELS.get(self._audio_fx.crossfeed_preset, "关闭")
+        )
+
+    def _apply_channel_settings(self, balance: float, left_db: float, right_db: float) -> None:
+        from dataclasses import replace
+
+        self._audio_fx = replace(
+            self._audio_fx,
+            balance=float(balance),
+            left_trim_db=float(left_db),
+            right_trim_db=float(right_db),
+        )
+        save_audio_fx(self.paths.settings_path, self._audio_fx)
+        if self._current_track is not None and self._scene is not None:
+            self._request_render()
+
     def _on_manual_eq_changed(self, eq: ManualEq) -> None:
         self._manual_eq = eq
         save_manual_eq(self.paths.settings_path, eq)
@@ -1770,6 +2008,8 @@ class MainWindow(QMainWindow):
         )
 
     def _focus_search(self) -> None:
+        if self._left_mode != "library":
+            self._set_left_mode("library")
         self.search_edit.setFocus(Qt.ShortcutFocusReason)
         self.search_edit.selectAll()
 
@@ -1808,6 +2048,8 @@ class MainWindow(QMainWindow):
             self.player.seek_frames(0)
             self._playhead_ms = 0
             self.timeline.set_playhead(0)
+            self._play_counted = False
+        self._record_play_if_needed()
         try:
             self.player.play()
         except AudioDeviceError as exc:
@@ -1823,8 +2065,23 @@ class MainWindow(QMainWindow):
         self._update_target_tile()
         self._update_stage_status()
 
+    def _record_play_if_needed(self) -> None:
+        if self._play_counted or self._current_track is None:
+            return
+        self._play_counted = True
+        track_id = self._current_track.id
+        count = self.repository.increment_play_count(track_id)
+        self._current_track.play_count = count
+        for track in self._all_tracks:
+            if track.id == track_id:
+                track.play_count = count
+        for track in self._tracks:
+            if track.id == track_id:
+                track.play_count = count
+
     def _queue_neighbor(self, direction: int, *, wrap: bool):
-        if not self._tracks:
+        queue = self._queue_tracks()
+        if not queue:
             return None
         current = self._current_track
         if self._play_mode == "shuffle":
@@ -1844,18 +2101,18 @@ class MainWindow(QMainWindow):
                 return self._track_by_id(order[0 if direction > 0 else -1])
             return None
         try:
-            index = self._tracks.index(current)
+            index = queue.index(current)
         except ValueError:
-            index = -1 if direction > 0 else len(self._tracks)
+            index = -1 if direction > 0 else len(queue)
         target_index = index + direction
-        if 0 <= target_index < len(self._tracks):
-            return self._tracks[target_index]
+        if 0 <= target_index < len(queue):
+            return queue[target_index]
         if wrap:
-            return self._tracks[0 if direction > 0 else -1]
+            return queue[0 if direction > 0 else -1]
         return None
 
     def _previous_track(self) -> None:
-        if not self._tracks or self._current_track is None:
+        if not self._queue_ids or self._current_track is None:
             return
         wrap = self._play_mode != "sequential"
         target = self._queue_neighbor(-1, wrap=wrap)
@@ -1864,7 +2121,7 @@ class MainWindow(QMainWindow):
             self._load_track(target.id, autoplay=was_playing)
 
     def _next_track(self) -> None:
-        if not self._tracks or self._current_track is None:
+        if not self._queue_ids or self._current_track is None:
             return
         wrap = self._play_mode != "sequential"
         target = self._queue_neighbor(1, wrap=wrap)
@@ -1979,6 +2236,7 @@ class MainWindow(QMainWindow):
             segments=[segment.copy() for segment in self._segments],
             crossfade_ms=self._crossfade_ms,
             manual_eq=self._manual_eq,
+            audio_fx=self._audio_fx,
             should_cancel=lambda: self._latest_job_id != job_id,
         )
         self._set_status("正在准备音频")
@@ -2041,6 +2299,7 @@ class MainWindow(QMainWindow):
         self.timeline.set_selected_index(self._selected_segment_index)
         self.timeline.set_playhead(position)
         if self._pending_resume:
+            self._record_play_if_needed()
             try:
                 self.player.play()
             except AudioDeviceError as exc:
@@ -2130,8 +2389,8 @@ class MainWindow(QMainWindow):
         self.ab_button.setEnabled(
             ready and self._current_result is not None and not self._current_result.bypass_all
         )
-        self.prev_button.setEnabled(bool(self._tracks) and has_track)
-        self.next_button.setEnabled(bool(self._tracks) and has_track)
+        self.prev_button.setEnabled(bool(self._queue_ids) and has_track)
+        self.next_button.setEnabled(bool(self._queue_ids) and has_track)
         self.remove_track_button.setEnabled(has_track)
         self.source_combo.setEnabled(has_track)
         self.target_combo.setEnabled(has_track and bool(self._segments))
@@ -2324,11 +2583,12 @@ class MainWindow(QMainWindow):
     def _play_track_from_library(self, track_id: int) -> None:
         if self._track_by_id(track_id) is None:
             return
-        if self._current_track is not None and self._current_track.id == track_id:
-            if not self.player.playing:
-                self._toggle_play()
-            return
-        self._load_track(track_id, autoplay=True)
+        self._queue_ids = [track.id for track in self._tracks]
+        if track_id not in self._queue_ids:
+            self._queue_ids.insert(0, track_id)
+        self._save_queue_state()
+        self._regenerate_shuffle_order()
+        self._play_now(track_id)
 
     def _open_source_picker(self) -> None:
         dialog = HeadphonePickerDialog(
@@ -2632,7 +2892,10 @@ class MainWindow(QMainWindow):
             theme,
             shortcuts,
             self._close_action,
-            self,
+            balance=self._audio_fx.balance,
+            left_trim_db=self._audio_fx.left_trim_db,
+            right_trim_db=self._audio_fx.right_trim_db,
+            parent=self,
         )
         if dialog.exec() != QDialog.Accepted:
             return
@@ -2661,6 +2924,8 @@ class MainWindow(QMainWindow):
         self._refresh_transport_icons()
         self._rebuild_track_list()
         set_wheel_changes_enabled(wheel_enabled)
+        balance, left_trim, right_trim = dialog.channel_values()
+        self._apply_channel_settings(balance, left_trim, right_trim)
         self.update()
         self._set_status("设置已应用")
 
@@ -2846,6 +3111,9 @@ class MainWindow(QMainWindow):
     def _rebuild_track_list_from_repository(self) -> None:
         self._headphones = self.repository.list_headphones()
         self._all_tracks = self.repository.list_tracks()
+        valid = {track.id for track in self._all_tracks}
+        self._queue_ids = [track_id for track_id in self._queue_ids if track_id in valid]
+        self._save_queue_state()
         self._load_playlists(initial=False)
         self._rebuild_track_list()
         self._rebuild_headphone_combos()
@@ -2939,6 +3207,19 @@ class MainWindow(QMainWindow):
         track_id = int(item.data(TRACK_ID_ROLE))
         track = self._track_by_id(track_id)
         menu = QMenu(self)
+        play_now_action = menu.addAction("立即播放")
+        play_now_action.triggered.connect(
+            lambda _checked=False, tid=track_id: self._queue_play_now(tid)
+        )
+        play_next_action = menu.addAction("下一首播放（插队）")
+        play_next_action.triggered.connect(
+            lambda _checked=False, tid=track_id: self._queue_add_next(tid)
+        )
+        queue_end_action = menu.addAction("添加到队列末尾")
+        queue_end_action.triggered.connect(
+            lambda _checked=False, tid=track_id: self._queue_append(tid)
+        )
+        menu.addSeparator()
         favorite_action = menu.addAction(
             "取消喜欢" if track is not None and track.favorite else "喜欢"
         )

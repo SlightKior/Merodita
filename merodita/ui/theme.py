@@ -563,6 +563,12 @@ QPushButton#TopBarButton:hover {
     background: #1A3550;
     border-color: #7C9CC0;
 }
+QPushButton#TopBarButton[crossfeedActive="true"] {
+    background: #7C9CC0;
+    color: #0F2236;
+    border-color: #7C9CC0;
+    font-weight: 600;
+}
 QPushButton#SidebarToggle {
     background: transparent;
     border: 1px solid #3A6BAA;
