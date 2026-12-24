@@ -1,17 +1,17 @@
-# Sonnet 云视听
+# Merodita 云试听
 
 一个 Windows 本地桌面播放器，用源耳机和目标耳机的频响曲线做差分补偿，并通过时间轴把一首歌的不同时间段映射到不同的目标耳机或原声。
 
-![Sonnet 云视听主界面](docs/preview.png)
+![Merodita 云试听主界面](docs/preview.png)
 
-> 截图使用仓库内的演示脚本生成，封面、耳机插画和音频均为合成素材。
+> 截图使用仓库内的演示脚本生成。音频和专辑封面是合成素材；界面中的 Sennheiser HD 660S2 和 HD 490 Pro 为对应型号的实物照片，仅用于型号识别，版权归原权利人。
 
 ## 下载
 
-Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Releases](https://github.com/SlightKior/SonnetAudio/releases)：
+Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Releases](https://github.com/SlightKior/Merodita/releases)：
 
-- `SonnetSetup-2.10.0.exe`：安装版，当前用户安装，不需要管理员权限
-- `SonnetPortable-2.10.0.exe`：单文件便携版，不需要安装
+- `MeroditaSetup-2.11.0.exe`：安装版，当前用户安装，不需要管理员权限
+- `MeroditaPortable-2.11.0.exe`：单文件便携版，不需要安装
 - `SHA256SUMS.txt` 与 `THIRD_PARTY_NOTICES.txt`：校验值和第三方许可
 
 发行文件目前未做代码签名，Windows SmartScreen 可能提示“未知发布者”。
@@ -58,21 +58,21 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m sonnet
+.\.venv\Scripts\python.exe -m merodita
 ```
 
-也可以双击 `run.bat` 创建环境并启动，或双击 `Sonnet.bat` 使用现有环境。
+也可以双击 `run.bat` 创建环境并启动，或双击 `Merodita.bat` 使用现有环境。
 
 ## 数据位置
 
 - 源码运行：默认使用项目目录下的 `data`。
-- 安装版和独立运行时：默认使用 `%LOCALAPPDATA%\SonnetCloudAudition`。
+- 安装版和独立运行时：默认使用 `%LOCALAPPDATA%\Merodita`。
 - 数据目录包含数据库、设置、曲线、照片、封面、日志和备份。
 - 更新程序不会删除用户数据。自动备份位于数据目录的 `backups`。
 
 ## AutoEQ
 
-`sonnet/assets/autoeq` 内置了 AutoEQ 的 475 条头戴式过耳曲线及目录，数据来自 [AutoEQ](https://github.com/jaakkopasanen/AutoEq)，使用 MIT License。完整声明见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 和 `LICENSES/`。
+`merodita/assets/autoeq` 内置了 AutoEQ 的 475 条头戴式过耳曲线及目录，数据来自 [AutoEQ](https://github.com/jaakkopasanen/AutoEq)，使用 MIT License。完整声明见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 和 `LICENSES/`。
 
 ## 测试
 
@@ -80,35 +80,35 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前测试覆盖曲线解析、DSP、渲染缓存、自动响度、手动 PEQ、区间响度、SQLite 持久化、时间轴、快捷键、主题和 AutoEQ 目录。
+当前 41 项测试覆盖曲线解析、DSP、渲染缓存、自动响度、手动 PEQ、区间响度、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。
 
 ## 打包
 
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --name Sonnet `
-  --icon "sonnet\assets\icon.ico" --add-data "sonnet\assets;sonnet\assets" `
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --name Merodita `
+  --icon "merodita\assets\icon.ico" --add-data "merodita\assets;merodita\assets" `
   --collect-all soundfile --collect-all sounddevice `
   --exclude-module mutagen --exclude-module pytest --exclude-module _pytest --exclude-module setuptools `
-  launch_sonnet.py
+  launch_merodita.py
 ```
 
-单文件便携版把 `--windowed` 换成 `--onefile --windowed --name SonnetPortable`。Windows 安装器使用 Inno Setup 6 编译 `packaging/SonnetInstaller.iss`。
+单文件便携版把 `--windowed` 换成 `--onefile --windowed --name MeroditaPortable`。Windows 安装器使用 Inno Setup 6 编译 `packaging/MeroditaInstaller.iss`。
 
 ## 目录结构
 
 ```text
-sonnet/                 应用代码与内置资源
+merodita/                 应用代码与内置资源
   ui/                   PySide6 界面
   assets/               AutoEQ 数据与应用图标
   loudness.py           BS.1770 积分响度
   manual_eq.py          16 段 PEQ
   timeline.py           时间段与区间响度操作
   rendering.py          FIR、混音、响度匹配与峰值保护
-tests/                  40 项自动化测试
+tests/                  41 项自动化测试
   fixtures/             两条公开 AutoEQ 测试曲线
 scripts/                演示数据和 AutoEQ 目录生成脚本
 packaging/              Inno Setup 安装器脚本
-docs/preview.png        合成素材生成的主界面预览
+docs/preview.png        使用 HD 660S2 和 HD 490 Pro 实物图的主界面预览
 LICENSES/               第三方许可证全文
 ```
 

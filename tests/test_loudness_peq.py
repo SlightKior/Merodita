@@ -4,8 +4,8 @@ import dataclasses
 
 import numpy as np
 
-from sonnet.loudness import integrated_loudness, loudness_match_gain
-from sonnet.manual_eq import (
+from merodita.loudness import integrated_loudness, loudness_match_gain
+from merodita.manual_eq import (
     BAND_COUNT,
     ManualEq,
     apply_manual_eq,

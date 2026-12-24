@@ -8,10 +8,10 @@ import soundfile as sf
 
 import dataclasses
 
-from sonnet.loudness import integrated_loudness
-from sonnet.manual_eq import default_manual_eq
-from sonnet.models import SegmentDraft
-from sonnet.rendering import (
+from merodita.loudness import integrated_loudness
+from merodita.manual_eq import default_manual_eq
+from merodita.models import SegmentDraft
+from merodita.rendering import (
     CurveRef,
     RenderCancelled,
     RenderEngine,

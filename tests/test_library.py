@@ -7,9 +7,9 @@ import soundfile as sf
 from mutagen.flac import FLAC, Picture
 from PIL import Image
 
-from sonnet.db import Repository
-from sonnet.library import LibraryService
-from sonnet.paths import AppPaths
+from merodita.db import Repository
+from merodita.library import LibraryService
+from merodita.paths import AppPaths
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"

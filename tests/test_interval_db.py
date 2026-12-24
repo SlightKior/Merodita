@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sonnet.db import Repository
-from sonnet.models import SegmentDraft
+from merodita.db import Repository
+from merodita.models import SegmentDraft
 
 
 def test_scene_persists_manual_interval_loudness(tmp_path: Path) -> None:
-    db_path = tmp_path / "sonnet.db"
+    db_path = tmp_path / "merodita.db"
     repo = Repository(db_path)
     track = repo.add_track(
         tmp_path / "track.flac", "Track", "", "", 12000, 48000, 2, "FLAC"

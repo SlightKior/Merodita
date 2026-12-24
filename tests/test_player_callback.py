@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from sonnet.player import PlaybackEngine
+from merodita.player import PlaybackEngine
 
 
 def test_callback_mixes_ab_and_advances() -> None:

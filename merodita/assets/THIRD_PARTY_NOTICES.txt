@@ -1,10 +1,10 @@
-Sonnet 云视听 2.10.0
+Merodita 云试听 2.11.0
 Third-party notices and license information
 ==================================================
 
 This application bundles or uses the following third-party software and data.
 The full license texts are in the LICENSES folder next to this file. When
-Sonnet is distributed as a single executable, the same folder is available
+Merodita is distributed as a single executable, the same folder is available
 inside the application resources and through 设置 > 第三方许可.
 
 AutoEQ

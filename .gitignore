@@ -28,3 +28,8 @@ build-onedir.log
 /docs/shortcut_settings.png
 
 sonnet-icon.ico
+
+# Merodita-era local generated files
+/Merodita.spec
+merodita-icon.ico
+Merodita.jpg

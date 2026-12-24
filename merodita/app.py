@@ -34,7 +34,7 @@ def _set_windows_app_user_model_id() -> None:
 
 
 def _setup_logging(paths: AppPaths) -> None:
-    log_file = paths.log_dir / "sonnet.log"
+    log_file = paths.log_dir / "merodita.log"
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -48,7 +48,7 @@ def _setup_logging(paths: AppPaths) -> None:
 def _backup_database(paths: AppPaths, repository: Repository) -> None:
     """每天保留一份一致的数据库备份，更新或误删时可以恢复。"""
     stamp = date.today().isoformat()
-    backup_path = paths.backups_dir / f"sonnet-{stamp}.db"
+    backup_path = paths.backups_dir / f"merodita-{stamp}.db"
     if backup_path.exists():
         return
     target = sqlite3.connect(str(backup_path))
@@ -58,7 +58,7 @@ def _backup_database(paths: AppPaths, repository: Repository) -> None:
         target.close()
     if paths.settings_path.exists():
         shutil.copy2(paths.settings_path, paths.backups_dir / f"settings-{stamp}.ini")
-    backups = sorted(paths.backups_dir.glob("sonnet-*.db"), reverse=True)
+    backups = sorted(paths.backups_dir.glob("merodita-*.db"), reverse=True)
     for old in backups[14:]:
         old.unlink(missing_ok=True)
 
@@ -67,8 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
     _set_windows_app_user_model_id()
     app = QApplication(argv)
-    app.setOrganizationName("Sonnet")
-    app.setApplicationName("CloudAudition")
+    app.setOrganizationName("Merodita")
+    app.setApplicationName("Merodita")
     app.setApplicationDisplayName(APP_NAME)
     app.setStyle("Fusion")
 
@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
             None,
             APP_NAME,
             "无法创建本地数据目录。\n\n"
-            "请检查数据目录的写入权限，或者设置环境变量 SONNET_HOME 指向一个可写目录。\n\n"
+            "请检查数据目录的写入权限，或者设置环境变量 MERODITA_HOME 指向一个可写目录。\n\n"
             f"{exc}",
         )
         return 1
@@ -110,14 +110,14 @@ def main(argv: list[str] | None = None) -> int:
         window = MainWindow(paths, repository, library)
         window.setWindowIcon(app.windowIcon())
         window.show()
-        logging.info("Sonnet 已启动，数据目录：%s", paths.root)
+        logging.info("Merodita 已启动，数据目录：%s", paths.root)
         return app.exec()
     except Exception as exc:
         logging.exception("应用启动失败")
         QMessageBox.critical(
             None,
             APP_NAME,
-            f"应用启动失败。\n\n{exc}\n\n日志文件位于：{paths.log_dir / 'sonnet.log'}",
+            f"应用启动失败。\n\n{exc}\n\n日志文件位于：{paths.log_dir / 'merodita.log'}",
         )
         return 1
     finally:

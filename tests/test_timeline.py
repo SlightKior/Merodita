@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from sonnet.models import SegmentDraft
-from sonnet.timeline import (
+from merodita.models import SegmentDraft
+from merodita.timeline import (
     canonical_segments,
     format_timecode,
     parse_timecode,

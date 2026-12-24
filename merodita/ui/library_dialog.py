@@ -50,7 +50,7 @@ def choose_open_files(
     settings: QSettings | None = None,
 ) -> list[str]:
     if settings is None:
-        settings = QSettings("Sonnet", "CloudAudition")
+        settings = QSettings("Merodita", "CloudAudition")
     start = str(settings.value(f"paths/{settings_key}", str(Path.cwd())))
     files, _ = QFileDialog.getOpenFileNames(parent, title, start, filters)
     if files:

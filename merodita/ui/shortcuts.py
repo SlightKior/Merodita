@@ -53,7 +53,7 @@ SHORTCUT_ACTIONS = (
     ShortcutAction("volume_up", "音量增大", "播放控制", ("Ctrl+Up",)),
     ShortcutAction("mute", "静音", "播放控制", ("M",)),
     ShortcutAction("cycle_play_mode", "切换播放模式", "播放控制", ("Ctrl+P",)),
-    ShortcutAction("ab_toggle", "切换原声/云视听", "试听与时间轴", ("Enter", "Q")),
+    ShortcutAction("ab_toggle", "切换原声/云试听", "试听与时间轴", ("Enter", "Q")),
     ShortcutAction("split", "在播放头分割", "试听与时间轴", ("K",)),
     ShortcutAction("delete_segment", "删除当前段", "试听与时间轴", ("Delete",)),
     ShortcutAction("jump_start", "跳到开头", "试听与时间轴", ("Home",)),

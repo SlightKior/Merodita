@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSettings
 
-from sonnet.autoeq import AutoEQService
-from sonnet.paths import AppPaths
-from sonnet.ui.input_guard import SETTINGS_KEY, load_wheel_setting
-from sonnet.ui.theme import (
+from merodita.autoeq import AutoEQService
+from merodita.paths import AppPaths
+from merodita.ui.input_guard import SETTINGS_KEY, load_wheel_setting
+from merodita.ui.theme import (
     DEFAULT_FONT_FAMILY,
     DEFAULT_THEME,
     THEME_OPTIONS,

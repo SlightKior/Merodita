@@ -118,5 +118,5 @@ class CurveInfo:
     point_count: int
 
 
-class SonnetError(Exception):
+class MeroditaError(Exception):
     """用户可以读懂的错误。"""

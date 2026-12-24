@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -20,13 +21,14 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sonnet.db import Repository
-from sonnet.library import LibraryService
-from sonnet.models import SegmentDraft
-from sonnet.paths import AppPaths
+from merodita.db import Repository
+from merodita.library import LibraryService
+from merodita.models import SegmentDraft
+from merodita.paths import AppPaths
 
 
 FIXTURES = ROOT / "tests" / "fixtures"
+AUTOEQ_CURVES = ROOT / "merodita" / "assets" / "autoeq" / "curves"
 
 
 def _asset(name: str) -> Path:
@@ -48,7 +50,7 @@ def make_demo_art(target: Path) -> tuple[Path, Path, Path]:
     draw.ellipse((170, 110, 470, 410), outline=(197, 220, 244), width=10)
     draw.ellipse((220, 160, 420, 360), outline=(124, 164, 204), width=5)
     draw.ellipse((295, 235, 345, 285), fill=(197, 220, 244))
-    draw.text((size // 2, 472), "SONNET", font=ImageFont.load_default(size=92), fill=(238, 247, 255), anchor="mm")
+    draw.text((size // 2, 472), "MERODITA", font=ImageFont.load_default(size=92), fill=(238, 247, 255), anchor="mm")
     draw.text((size // 2, 550), "DEMO SESSION", font=ImageFont.load_default(size=26), fill=(184, 211, 237), anchor="mm")
     cover_path = art_dir / "demo_cover.jpg"
     cover.save(cover_path, quality=92)
@@ -68,10 +70,10 @@ def make_demo_art(target: Path) -> tuple[Path, Path, Path]:
         image.save(path, "WEBP", quality=92)
 
     source_path = art_dir / "demo_headphones_blue.webp"
-    extra_path = art_dir / "demo_headphones_teal.webp"
+    target_path = art_dir / "demo_headphones_teal.webp"
     headphone(source_path, (147, 188, 230), (37, 72, 104))
-    headphone(extra_path, (119, 191, 179), (29, 65, 66))
-    return cover_path, source_path, extra_path
+    headphone(target_path, (119, 191, 179), (29, 65, 66))
+    return cover_path, source_path, target_path
 
 
 def make_music(path: Path, seconds: float, seed: int, root: float) -> None:
@@ -149,25 +151,34 @@ def main() -> int:
     library = LibraryService(repository, paths)
 
     source_headphone = library.import_curve(
-        _asset("Sennheiser HD 480 Pro L.csv"),
-        measurement_source="Demo",
+        AUTOEQ_CURVES / "f0e7749a15ff0177.csv",
+        name="Sennheiser HD 660S2",
+        measurement_source="oratory1990",
     )
     target_headphone = library.import_curve(
-        _asset("Sennheiser HD 660S2.csv"),
-        measurement_source="Demo",
+        AUTOEQ_CURVES / "2bc13a048dab99bd.csv",
+        name="Sennheiser HD 490 Pro",
+        measurement_source="oratory1990",
+        notes="mixing earpads",
     )
 
-    cover_path, source_photo_path, extra_photo_path = make_demo_art(target)
+    cover_path, source_default_photo, target_default_photo = make_demo_art(target)
+    source_photo_path = Path(
+        os.environ.get("MERODITA_DEMO_SOURCE_PHOTO") or source_default_photo
+    )
+    target_photo_path = Path(
+        os.environ.get("MERODITA_DEMO_TARGET_PHOTO") or target_default_photo
+    )
     source_photo = library.import_photo(source_photo_path)
-    library.import_photo(extra_photo_path)
+    target_photo = library.import_photo(target_photo_path)
     repository.assign_photo(source_headphone.id, source_photo.id)
-    # 目标耳机故意不配照片，用来演示“没有照片时显示耳机名称”。
+    repository.assign_photo(target_headphone.id, target_photo.id)
 
     audio_dir = target / "demo_tracks"
     audio_dir.mkdir(parents=True, exist_ok=True)
     track_specs = [
-        ("Sonnetico", "Sonnet Lab", "Demo Session", 36.0, 440.0, 7),
-        ("Afterglow", "Sonnet Lab", "Demo Session", 28.0, 392.0, 11),
+        ("Merodita", "Merodita Lab", "Demo Session", 36.0, 440.0, 7),
+        ("Afterglow", "Merodita Lab", "Demo Session", 28.0, 392.0, 11),
     ]
     track_ids: list[int] = []
     for title, artist, album, seconds, root, seed in track_specs:

@@ -5,13 +5,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from sonnet.curves import (
+from merodita.curves import (
     CurveError,
     correction_curve,
     parse_curve_file,
     parse_curve_text,
 )
-from sonnet.dsp import design_minimum_phase_fir, fir_response_db
+from merodita.dsp import design_minimum_phase_fir, fir_response_db
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"

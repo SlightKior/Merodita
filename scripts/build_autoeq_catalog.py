@@ -68,7 +68,7 @@ def fetch_tree() -> dict:
     request = urllib.request.Request(
         TREE_URL,
         headers={
-            "User-Agent": "Sonnet-AutoEQ-Catalog",
+            "User-Agent": "Merodita-AutoEQ-Catalog",
             "Accept": "application/vnd.github+json",
         },
     )
@@ -143,7 +143,7 @@ def download(entry: dict, destination: Path) -> None:
     for attempt in range(3):
         try:
             request = urllib.request.Request(
-                entry["download_url"], headers={"User-Agent": "Sonnet-AutoEQ-Catalog"}
+                entry["download_url"], headers={"User-Agent": "Merodita-AutoEQ-Catalog"}
             )
             with urllib.request.urlopen(request, timeout=60) as response:
                 data = response.read()
@@ -161,7 +161,7 @@ def download(entry: dict, destination: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tree", type=Path, help="已经保存的 GitHub tree JSON")
-    parser.add_argument("--assets", type=Path, default=Path("sonnet/assets/autoeq"))
+    parser.add_argument("--assets", type=Path, default=Path("merodita/assets/autoeq"))
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
 

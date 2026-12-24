@@ -281,7 +281,7 @@ class AutoEQService:
         for attempt in range(3):
             try:
                 request = urllib.request.Request(
-                    entry.download_url, headers={"User-Agent": "Sonnet-AutoEQ"}
+                    entry.download_url, headers={"User-Agent": "Merodita-AutoEQ"}
                 )
                 with urllib.request.urlopen(request, timeout=45) as response:
                     data = response.read()
@@ -314,7 +314,7 @@ class AutoEQService:
         request = urllib.request.Request(
             TREE_URL,
             headers={
-                "User-Agent": "Sonnet-AutoEQ",
+                "User-Agent": "Merodita-AutoEQ",
                 "Accept": "application/vnd.github+json",
             },
         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sonnet.ui.shortcuts import (
+from merodita.ui.shortcuts import (
     SHORTCUT_ACTIONS,
     default_bindings,
     load_shortcut_bindings,

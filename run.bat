@@ -8,7 +8,7 @@ if not exist ".venv\Scripts\pythonw.exe" (
     .venv\Scripts\python.exe -m pip install -r requirements.txt
     if errorlevel 1 goto error
 )
-start "" ".venv\Scripts\pythonw.exe" -m sonnet
+start "" ".venv\Scripts\pythonw.exe" -m merodita
 exit /b 0
 :error
 echo.
