@@ -16,7 +16,9 @@ from merodita.rendering import (
     RenderCancelled,
     RenderEngine,
     RenderRequest,
+    render_request_key,
 )
+from merodita.audio_fx import AudioFxSettings
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -146,6 +148,33 @@ def test_render_bypass_and_cache(tmp_path: Path) -> None:
     cached = engine.render(_request(track_path, job_id=9, source=None))
     assert cached.job_id == 9
     assert np.array_equal(cached.processed, result.processed)
+
+
+def test_prefetch_key_is_stable_and_settings_sensitive(tmp_path: Path) -> None:
+    track_path = tmp_path / "track.wav"
+    _make_track(track_path)
+    first = _request(track_path)
+    same = dataclasses.replace(first, job_id=99)
+    assert render_request_key(first) == render_request_key(same)
+    changed = dataclasses.replace(first, sample_rate=44100)
+    assert render_request_key(first) != render_request_key(changed)
+
+
+def test_reused_dry_master_keeps_identical_output(tmp_path: Path) -> None:
+    track_path = tmp_path / "track.wav"
+    _make_track(track_path, seconds=0.8)
+    fx = AudioFxSettings(reverb_preset="classroom", reverb_mix=0.18)
+    first = _request(track_path, audio_fx=fx)
+    changed = _request(track_path, job_id=2, audio_fx=fx)
+    changed.segments[0].manual_gain_db = 1.5
+
+    cached = RenderEngine()
+    cached.render(first)
+    cached_second = cached.render(changed)
+    fresh_second = RenderEngine().render(changed)
+    assert np.allclose(cached_second.processed, fresh_second.processed)
+    assert np.allclose(cached_second.dry, fresh_second.dry)
+    assert cached_second.reference_lufs == fresh_second.reference_lufs
 
 
 def test_cancelled_request(tmp_path: Path) -> None:

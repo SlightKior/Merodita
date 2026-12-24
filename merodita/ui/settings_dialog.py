@@ -47,6 +47,8 @@ class SettingsDialog(FramelessDialog):
         left_trim_db: float = 0.0,
         right_trim_db: float = 0.0,
         default_cover_path: str | None = None,
+        prefetch_previous: int = 1,
+        prefetch_next: int = 1,
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -267,6 +269,41 @@ class SettingsDialog(FramelessDialog):
         self.tabs.addTab(self.cover_page, "默认封面")
         self._set_cover_preview(default_cover_path)
 
+        self.prefetch_page = QWidget()
+        prefetch_layout = QVBoxLayout(self.prefetch_page)
+        prefetch_layout.setContentsMargins(0, 12, 0, 4)
+        prefetch_layout.setSpacing(14)
+        prefetch_panel = QFrame()
+        prefetch_panel.setObjectName("Panel")
+        prefetch_form = QFormLayout(prefetch_panel)
+        prefetch_form.setContentsMargins(18, 16, 18, 16)
+        prefetch_form.setHorizontalSpacing(18)
+        prefetch_form.setVerticalSpacing(14)
+        prefetch_title = QLabel("后台预渲染上一首和下一首")
+        prefetch_title.setObjectName("SideTitle")
+        prefetch_form.addRow(prefetch_title)
+        self.prefetch_previous_spin = QSpinBox()
+        self.prefetch_previous_spin.setRange(0, 3)
+        self.prefetch_previous_spin.setSuffix(" 首")
+        self.prefetch_previous_spin.setValue(max(0, min(3, int(prefetch_previous))))
+        prefetch_form.addRow("预渲染上一首", self.prefetch_previous_spin)
+        self.prefetch_next_spin = QSpinBox()
+        self.prefetch_next_spin.setRange(0, 3)
+        self.prefetch_next_spin.setSuffix(" 首")
+        self.prefetch_next_spin.setValue(max(0, min(3, int(prefetch_next))))
+        prefetch_form.addRow("预渲染下一首", self.prefetch_next_spin)
+        prefetch_note = QLabel(
+            "当前歌曲准备好后，后台使用当前曲线、EQ、Crossfeed、混响和声道设置预渲染相邻歌曲，"
+            "结果保存在内存 LRU 缓存中。两边都设为 0 表示不预加载。"
+            "每首约占用 100 MB 内存，建议先各设 1 首。"
+        )
+        prefetch_note.setObjectName("DialogMuted")
+        prefetch_note.setWordWrap(True)
+        prefetch_form.addRow(prefetch_note)
+        prefetch_layout.addWidget(prefetch_panel)
+        prefetch_layout.addStretch(1)
+        self.tabs.addTab(self.prefetch_page, "预渲染")
+
         self.shortcut_page = QWidget()
         shortcut_layout = QVBoxLayout(self.shortcut_page)
         shortcut_layout.setContentsMargins(0, 12, 0, 4)
@@ -308,6 +345,9 @@ class SettingsDialog(FramelessDialog):
             self.shortcut_editor.bindings(),
             str(self.close_action_combo.currentData() or "exit"),
         )
+
+    def prefetch_values(self) -> tuple[int, int]:
+        return int(self.prefetch_previous_spin.value()), int(self.prefetch_next_spin.value())
 
     def cover_source(self) -> str | None:
         return self._default_cover_source

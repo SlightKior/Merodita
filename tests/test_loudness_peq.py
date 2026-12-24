@@ -33,6 +33,17 @@ def test_k_weighted_loudness_tracks_level() -> None:
     assert abs((quiet - loud) - (-6.0206)) < 0.03
 
 
+def test_loudness_match_gain_accepts_measured_reference() -> None:
+    sample_rate = 48000
+    dry = _sine(1000.0)
+    processed = dry * 0.5
+    measured = integrated_loudness(dry, sample_rate)
+    assert measured is not None
+    assert loudness_match_gain(dry, processed, sample_rate, reference_lufs=measured) == loudness_match_gain(
+        dry, processed, sample_rate
+    )
+
+
 def test_loudness_match_gain_aligns_levels() -> None:
     sample_rate = 48000
     dry = _sine(1000.0)

@@ -103,10 +103,18 @@ def integrated_loudness(audio: np.ndarray, sample_rate: int) -> float | None:
 
 
 def loudness_match_gain(
-    reference: np.ndarray, processed: np.ndarray, sample_rate: int
+    reference: np.ndarray,
+    processed: np.ndarray,
+    sample_rate: int,
+    *,
+    reference_lufs: float | None = None,
 ) -> tuple[float, float | None, float | None]:
-    """返回把 processed 的积分响度对齐到 reference 的 dB 增益。"""
-    reference_lufs = integrated_loudness(reference, sample_rate)
+    """返回把 processed 的积分响度对齐到 reference 的 dB 增益。
+
+    可传入已经测得的原声响度，避免同一干声被反复分析；算法与数值完全一致。
+    """
+    if reference_lufs is None:
+        reference_lufs = integrated_loudness(reference, sample_rate)
     processed_lufs = integrated_loudness(processed, sample_rate)
     if reference_lufs is None or processed_lufs is None:
         return 0.0, reference_lufs, processed_lufs

@@ -7,6 +7,7 @@ import logging
 import shutil
 import sqlite3
 import sys
+import threading
 from datetime import date
 
 from PySide6.QtGui import QIcon
@@ -16,6 +17,7 @@ from . import APP_NAME, APP_USER_MODEL_ID
 from .db import Repository
 from .library import LibraryService
 from .paths import AppPaths, migrate_legacy_data, package_asset
+from .rendering import RenderEngine
 from .ui.input_guard import install_wheel_guard, load_wheel_setting
 from .ui.main_window import MainWindow
 from .ui.theme import apply_ui_theme, load_ui_font, load_ui_theme
@@ -101,6 +103,14 @@ def main(argv: list[str] | None = None) -> int:
         icon_path = package_asset("icon.png")
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
+
+    # scipy.signal 在第一次使用时导入约需一秒。提前在线程里加载，
+    # 让第一次切歌不再额外承担这段冷启动成本。
+    threading.Thread(
+        target=RenderEngine.warm_up_dependencies,
+        name="merodita-dsp-warmup",
+        daemon=True,
+    ).start()
 
     repository: Repository | None = None
     try:

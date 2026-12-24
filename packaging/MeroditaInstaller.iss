@@ -1,7 +1,7 @@
 ﻿#pragma codepage 65001
 
 #define AppName "Merodita 云试听"
-#define AppVersion "2.14.0"
+#define AppVersion "2.15.0"
 #define AppPublisher "Merodita"
 #define AppExeName "Merodita.exe"
 
@@ -11,7 +11,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=2.14.0.0
+VersionInfoVersion=2.15.0.0
 VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} 安装程序
 VersionInfoCompany={#AppPublisher}
@@ -21,7 +21,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 AllowNoIcons=yes
 OutputDir=..\release
-OutputBaseFilename=MeroditaSetup-2.14.0
+OutputBaseFilename=MeroditaSetup-2.15.0
 SetupIconFile=..\merodita\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}

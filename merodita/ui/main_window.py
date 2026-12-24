@@ -7,6 +7,7 @@ import json
 import logging
 import random
 import sys
+from collections import OrderedDict
 from ctypes import wintypes
 from pathlib import Path
 
@@ -14,12 +15,13 @@ from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
     QPropertyAnimation,
+    QRectF,
     QSettings,
     QSize,
     Qt,
     QTimer,
 )
-from PySide6.QtGui import QAction, QCursor
+from PySide6.QtGui import QAction, QCursor, QPainterPath, QRegion
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -65,9 +67,9 @@ from ..player import (
     PlaybackEngine,
     list_output_devices,
 )
-from ..render_controller import RenderController
+from ..render_controller import PrefetchController, RenderController
 from ..manual_eq import ManualEq, load_manual_eq, save_manual_eq
-from ..rendering import CurveRef, RenderRequest, RenderResult
+from ..rendering import CurveRef, RenderRequest, RenderResult, render_request_key
 from ..timeline import (
     canonical_segments,
     format_timecode,
@@ -148,6 +150,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self.setWindowFlag(Qt.FramelessWindowHint, True)
+        self._corner_radius = 10
         self.paths = paths
         self.repository = repository
         self.library = library
@@ -179,6 +182,11 @@ class MainWindow(QMainWindow):
         sort_key = str(self.settings.value("ui/library_sort", "added_desc") or "added_desc")
         self._library_sort = sort_key if sort_key in {key for key, _ in LIBRARY_SORTS} else "added_desc"
         self._play_counted = False
+        self._prefetch_previous = max(0, min(3, int(self._setting_int("audio/prefetch_previous", 1) or 0)))
+        self._prefetch_next = max(0, min(3, int(self._setting_int("audio/prefetch_next", 1) or 0)))
+        self._prefetch_cache: OrderedDict[tuple, RenderResult] = OrderedDict()
+        self._latest_render_key: tuple | None = None
+        self._prefetch_tasks: list[tuple[object, RenderRequest]] = []
         play_mode = str(self.settings.value("playback/mode", "list_loop") or "list_loop")
         self._play_mode = play_mode if play_mode in {mode for mode, _ in PLAY_MODES} else "list_loop"
         self._shuffle_order: list[int] = []
@@ -220,6 +228,8 @@ class MainWindow(QMainWindow):
         self.render_controller.render_finished.connect(self._on_render_finished)
         self.render_controller.render_failed.connect(self._on_render_failed)
         self.render_controller.render_progress.connect(self._on_render_progress)
+        self.prefetch_controller = PrefetchController(self)
+        self.prefetch_controller.prefetched.connect(self._on_prefetched)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._on_tick)
         self._timer.start(60)
@@ -1078,6 +1088,7 @@ class MainWindow(QMainWindow):
         else:
             self._refresh_queue_tracks()
         self._rebuild_track_list()
+        self._schedule_prefetch()
 
     def _update_queue_actions(self) -> None:
         if not hasattr(self, "remove_track_button"):
@@ -1130,6 +1141,7 @@ class MainWindow(QMainWindow):
         self._regenerate_shuffle_order()
         labels = dict(PLAY_MODES)
         self._set_status(f"播放模式：{labels.get(self._play_mode, self._play_mode)}")
+        self._schedule_prefetch()
 
     def _update_favorite_button(self) -> None:
         if not hasattr(self, "favorite_button"):
@@ -1272,6 +1284,7 @@ class MainWindow(QMainWindow):
         self._regenerate_shuffle_order()
         if self._left_mode == "queue":
             self._rebuild_track_list()
+        self._schedule_prefetch()
 
     def _queue_add_next(self, track_id: int) -> None:
         queue = list(self._queue_ids)
@@ -1298,6 +1311,7 @@ class MainWindow(QMainWindow):
             self._rebuild_track_list()
         track = self._track_by_id(track_id)
         self._set_status(f"下一首播放：{track.title if track else track_id}")
+        self._schedule_prefetch()
 
     def _queue_append(self, track_id: int) -> None:
         self._queue_ids = [*self._queue_ids, track_id]
@@ -1311,6 +1325,7 @@ class MainWindow(QMainWindow):
             self._rebuild_track_list()
         track = self._track_by_id(track_id)
         self._set_status(f"已添加到队列末尾：{track.title if track else track_id}")
+        self._schedule_prefetch()
 
     def _queue_play_now(self, track_id: int) -> None:
         if self._left_mode == "library":
@@ -2286,6 +2301,7 @@ class MainWindow(QMainWindow):
             self._pending_resume = resume
         if self.player.playing:
             self.player.pause()
+        self.prefetch_controller.cancel()
         self._render_pending = True
         self._job_counter += 1
         self._latest_job_id = self._job_counter
@@ -2327,12 +2343,145 @@ class MainWindow(QMainWindow):
             audio_fx=self._audio_fx,
             should_cancel=lambda: self._latest_job_id != job_id,
         )
+        key = render_request_key(request)
+        self._latest_render_key = key
+        cached = self._prefetch_cache.pop(key, None)
+        if cached is not None:
+            self._prefetch_cache[key] = cached
+            self._prefetch_cache.move_to_end(key)
+            QTimer.singleShot(
+                0,
+                lambda current_job=job_id, ready=cached: self._finish_cached_render(
+                    current_job, ready
+                ),
+            )
+            self._set_status("已使用预渲染音频")
+            return
         self._set_status("正在准备音频")
         if hasattr(self, "loudness_label"):
             self.loudness_label.setText("等响度：正在匹配原声")
         self._update_enabled()
         self._update_play_button()
         self.render_controller.request_render(request)
+
+    def _finish_cached_render(self, job_id: int, result: RenderResult) -> None:
+        from dataclasses import replace
+
+        self._on_render_finished(job_id, replace(result, job_id=job_id))
+
+    def _prefetch_capacity(self) -> int:
+        return max(1, int(self._prefetch_previous) + int(self._prefetch_next) + 1)
+
+    def _remember_prefetch_result(self, key: tuple, result: RenderResult) -> None:
+        self._prefetch_cache[key] = result
+        self._prefetch_cache.move_to_end(key)
+        while len(self._prefetch_cache) > self._prefetch_capacity():
+            self._prefetch_cache.popitem(last=False)
+
+    def _on_prefetched(self, key, result: RenderResult) -> None:
+        self._remember_prefetch_result(key, result)
+
+    def _build_prefetch_request(self, track: Track) -> RenderRequest | None:
+        scene = self.repository.get_scene(track.id)
+        if scene is None:
+            return None
+        segments = canonical_segments(scene.drafts(), track.duration_ms)
+        if not segments:
+            segments = [SegmentDraft(0, track.duration_ms, None)]
+        source_id = scene.source_id
+        if self._current_track is not None and self._segments:
+            source_id = self._source_id
+            segments[0].target_id = self._selected_target_id()
+        source = self._headphone_by_id(source_id)
+        source_ref = (
+            CurveRef(source.id, source.name, source.curve_path)
+            if source is not None
+            else None
+        )
+        target_refs: dict[int, CurveRef] = {}
+        for target_id in {seg.target_id for seg in segments if seg.target_id is not None}:
+            headphone = self._headphone_by_id(target_id)
+            if headphone is not None:
+                target_refs[target_id] = CurveRef(
+                    headphone.id, headphone.name, headphone.curve_path
+                )
+        return RenderRequest(
+            job_id=-1,
+            track_id=track.id,
+            track_path=track.path,
+            duration_ms=track.duration_ms,
+            sample_rate=self._render_sample_rate(),
+            source=source_ref,
+            targets=target_refs,
+            segments=segments,
+            crossfade_ms=scene.crossfade_ms,
+            manual_eq=self._manual_eq,
+            audio_fx=self._audio_fx,
+        )
+
+    def _prefetch_candidates(self) -> list[Track]:
+        if self._current_track is None:
+            return []
+        if self._play_mode == "shuffle":
+            if not self._shuffle_order:
+                self._regenerate_shuffle_order()
+            order = self._shuffle_order
+        else:
+            order = self._queue_ids
+        if not order:
+            return []
+        try:
+            index = order.index(self._current_track.id)
+        except ValueError:
+            return []
+        result: list[Track] = []
+        max_count = max(self._prefetch_previous, self._prefetch_next)
+        for distance in range(1, max_count + 1):
+            if distance <= self._prefetch_next:
+                next_index = index + distance
+                if next_index >= len(order):
+                    if self._play_mode in {"list_loop", "shuffle"}:
+                        next_index %= len(order)
+                    else:
+                        next_index = -1
+                if 0 <= next_index < len(order):
+                    track = self._track_by_id(order[next_index])
+                    if track is not None:
+                        result.append(track)
+            if distance <= self._prefetch_previous:
+                prev_index = index - distance
+                if prev_index < 0:
+                    if self._play_mode != "sequential":
+                        prev_index %= len(order)
+                    else:
+                        prev_index = -1
+                if 0 <= prev_index < len(order):
+                    track = self._track_by_id(order[prev_index])
+                    if track is not None:
+                        result.append(track)
+        return result
+
+    def _schedule_prefetch(self) -> None:
+        if self._render_pending or self._current_track is None or self._current_result is None:
+            return
+        if self._prefetch_previous <= 0 and self._prefetch_next <= 0:
+            self.prefetch_controller.start_batch([])
+            return
+        tasks: list[tuple[object, RenderRequest]] = []
+        seen: set[int] = set()
+        for track in self._prefetch_candidates():
+            if track.id == self._current_track.id or track.id in seen:
+                continue
+            request = self._build_prefetch_request(track)
+            if request is None:
+                continue
+            key = render_request_key(request)
+            if key == self._latest_render_key or key in self._prefetch_cache:
+                seen.add(track.id)
+                continue
+            tasks.append((key, request))
+            seen.add(track.id)
+        self.prefetch_controller.start_batch(tasks)
 
     def _on_render_progress(self, job_id: int, message: str) -> None:
         if job_id == self._latest_job_id and self._render_pending:
@@ -2371,6 +2520,8 @@ class MainWindow(QMainWindow):
                 self.loudness_label.setText("等响度：原声太轻或静音，无法计算")
         self._render_pending = False
         self._current_result = result
+        if self._latest_render_key is not None:
+            self._remember_prefetch_result(self._latest_render_key, result)
         device_index = self._device.index if self._device is not None else None
         self.player.set_buffers(result.processed, result.dry, result.sample_rate, device_index)
         self.player.set_volume(self._volume / 100.0)
@@ -2404,6 +2555,7 @@ class MainWindow(QMainWindow):
         else:
             self._set_status("就绪")
         self._update_stage_status()
+        self._schedule_prefetch()
 
     def _on_render_failed(self, job_id: int, message: str) -> None:
         if job_id != self._latest_job_id:
@@ -2918,9 +3070,26 @@ class MainWindow(QMainWindow):
             self.window_max_button.setText("□")
             self.window_max_button.setToolTip("最大化")
 
+    def _update_window_mask(self) -> None:
+        if self.isMaximized() or self.isFullScreen():
+            self.clearMask()
+            return
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), self._corner_radius, self._corner_radius)
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._update_window_mask()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._update_window_mask()
+
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.WindowStateChange:
             self._update_window_buttons()
+            self._update_window_mask()
         super().changeEvent(event)
 
     def nativeEvent(self, eventType, message):
@@ -2984,6 +3153,8 @@ class MainWindow(QMainWindow):
             left_trim_db=self._audio_fx.left_trim_db,
             right_trim_db=self._audio_fx.right_trim_db,
             default_cover_path=str(self._default_cover_path) if self._default_cover_path else None,
+            prefetch_previous=self._prefetch_previous,
+            prefetch_next=self._prefetch_next,
             parent=self,
         )
         if dialog.exec() != QDialog.Accepted:
@@ -3023,6 +3194,15 @@ class MainWindow(QMainWindow):
                 self._update_stage()
             except Exception as exc:  # noqa: BLE001
                 QMessageBox.warning(self, "默认封面", f"无法使用这张图片：{exc}")
+        prefetch_previous, prefetch_next = dialog.prefetch_values()
+        self._prefetch_previous = max(0, min(3, prefetch_previous))
+        self._prefetch_next = max(0, min(3, prefetch_next))
+        self.settings.setValue("audio/prefetch_previous", self._prefetch_previous)
+        self.settings.setValue("audio/prefetch_next", self._prefetch_next)
+        self.settings.sync()
+        while len(self._prefetch_cache) > self._prefetch_capacity():
+            self._prefetch_cache.popitem(last=False)
+        self._schedule_prefetch()
         self.update()
         self._set_status("设置已应用")
 
@@ -3497,6 +3677,10 @@ class MainWindow(QMainWindow):
             pass
         try:
             self.render_controller.shutdown()
+        except Exception:
+            pass
+        try:
+            self.prefetch_controller.shutdown()
         except Exception:
             pass
         if self._tray_icon is not None:

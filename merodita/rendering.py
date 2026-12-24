@@ -85,6 +85,43 @@ class RenderResult:
         return int(round(self.frames / self.sample_rate * 1000.0))
 
 
+def _render_signature(
+    request: RenderRequest,
+    segments: list[SegmentDraft],
+    duration_ms: int,
+) -> tuple:
+    stamp = _file_stamp(Path(request.track_path))
+    targets = tuple(sorted((target_id, ref.id) for target_id, ref in request.targets.items()))
+    return (
+        request.track_id,
+        request.track_path,
+        stamp,
+        duration_ms,
+        request.sample_rate,
+        request.source.id if request.source else None,
+        targets,
+        tuple(
+            (
+                segment.start_ms,
+                segment.end_ms,
+                segment.target_id,
+                round(float(segment.manual_gain_db), 4),
+            )
+            for segment in segments
+        ),
+        int(request.crossfade_ms),
+        request.manual_eq.cache_key(),
+        request.audio_fx.cache_key() if request.audio_fx is not None else None,
+    )
+
+
+def render_request_key(request: RenderRequest) -> tuple:
+    """Public cache key used by the UI prefetcher; no audio needs to be decoded."""
+    duration_ms = max(1, int(request.duration_ms))
+    segments = canonical_segments(request.segments, duration_ms)
+    return _render_signature(request, segments, duration_ms)
+
+
 def _file_stamp(path: Path) -> tuple[int, int] | None:
     try:
         stat = path.stat()
@@ -157,6 +194,11 @@ class RenderEngine:
         self._correction_cache: dict[tuple, tuple[np.ndarray, list[str]]] = {}
         self._last_signature: tuple | None = None
         self._last_result: RenderResult | None = None
+        # The mastered dry signal and its measured loudness depend only on the
+        # decoded track and the master effects, not on target/EQ selection.
+        self._dry_master_key: tuple | None = None
+        self._dry_master: np.ndarray | None = None
+        self._dry_master_lufs: float | None = None
 
     def _clear_track(self) -> None:
         self._track_key = None
@@ -165,6 +207,9 @@ class RenderEngine:
         self._stem_cache.clear()
         self._last_signature = None
         self._last_result = None
+        self._dry_master_key = None
+        self._dry_master = None
+        self._dry_master_lufs = None
 
     def _clear_source(self) -> None:
         self._source_id = None
@@ -212,6 +257,9 @@ class RenderEngine:
         self._stem_cache.clear()
         self._last_signature = None
         self._last_result = None
+        self._dry_master_key = None
+        self._dry_master = None
+        self._dry_master_lufs = None
         return decoded
 
     def render(self, request: RenderRequest) -> RenderResult:
@@ -351,13 +399,26 @@ class RenderEngine:
                 raise RenderCancelled()
 
         fx_changed = request.audio_fx is not None and request.audio_fx.active
+        fx_key = request.audio_fx.cache_key() if request.audio_fx is not None else None
+        dry_key = (self._track_key, fx_key)
+        cached_dry_lufs = self._dry_master_lufs if self._dry_master_key == dry_key else None
         if fx_changed:
             if request.progress:
                 request.progress("正在应用 Crossfeed 与声道设置")
             processed = apply_audio_fx(processed, sample_rate, request.audio_fx)
-            dry = apply_audio_fx(dry, sample_rate, request.audio_fx)
+            if self._dry_master_key == dry_key and self._dry_master is not None:
+                dry = self._dry_master
+            else:
+                dry = apply_audio_fx(dry, sample_rate, request.audio_fx)
+                self._dry_master_key = dry_key
+                self._dry_master = dry
+                self._dry_master_lufs = None
+                cached_dry_lufs = None
             if request.should_cancel and request.should_cancel():
                 raise RenderCancelled()
+        else:
+            self._dry_master_key = dry_key
+            self._dry_master = dry
 
         loudness_gain_db = 0.0
         reference_lufs: float | None = None
@@ -368,7 +429,7 @@ class RenderEngine:
             if request.progress:
                 request.progress("正在匹配原声响度")
             loudness_gain_db, reference_lufs, normalized_lufs = loudness_match_gain(
-                dry, processed, sample_rate
+                dry, processed, sample_rate, reference_lufs=cached_dry_lufs
             )
             if reference_lufs is not None and normalized_lufs is not None:
                 loudness_matched = True
@@ -380,9 +441,13 @@ class RenderEngine:
             if request.should_cancel and request.should_cancel():
                 raise RenderCancelled()
         else:
-            reference_lufs = integrated_loudness(dry, sample_rate)
+            reference_lufs = cached_dry_lufs
+            if reference_lufs is None:
+                reference_lufs = integrated_loudness(dry, sample_rate)
             normalized_lufs = reference_lufs
             loudness_matched = reference_lufs is not None
+        if self._dry_master_key == dry_key and reference_lufs is not None:
+            self._dry_master_lufs = reference_lufs
 
         manual_loudness_applied = any(
             abs(float(segment.manual_gain_db)) > 1e-9 for segment in segments
@@ -441,26 +506,14 @@ class RenderEngine:
         segments: list[SegmentDraft],
         duration_ms: int,
     ) -> tuple:
-        stamp = _file_stamp(Path(request.track_path))
-        targets = tuple(sorted((target_id, ref.id) for target_id, ref in request.targets.items()))
-        return (
-            request.track_id,
-            request.track_path,
-            stamp,
-            duration_ms,
-            request.sample_rate,
-            request.source.id if request.source else None,
-            targets,
-            tuple(
-                (
-                    segment.start_ms,
-                    segment.end_ms,
-                    segment.target_id,
-                    round(float(segment.manual_gain_db), 4),
-                )
-                for segment in segments
-            ),
-            int(request.crossfade_ms),
-            request.manual_eq.cache_key(),
-            request.audio_fx.cache_key() if request.audio_fx is not None else None,
-        )
+        return _render_signature(request, segments, duration_ms)
+
+    @staticmethod
+    def warm_up_dependencies() -> None:
+        """Import the slow DSP stacks off the UI thread."""
+        try:
+            import scipy.fft  # noqa: F401
+            import scipy.signal  # noqa: F401
+            import scipy.ndimage  # noqa: F401
+        except Exception:
+            pass
