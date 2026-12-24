@@ -351,7 +351,7 @@ class TrackHoverPreview(QFrame):
         painter.drawRoundedRect(rect, 14, 14)
         painter.end()
 
-    def show_track(self, track, global_pos) -> None:
+    def show_track(self, track, global_pos, cover_path: str | None = None) -> None:
         self.setStyleSheet(
             f"""
             QLabel#TrackPreviewTitle {{
@@ -372,7 +372,8 @@ class TrackHoverPreview(QFrame):
             }}
             """
         )
-        cover_path = track.cover.path if track.cover is not None else None
+        if cover_path is None and track.cover is not None:
+            cover_path = track.cover.path
         self.cover.setPixmap(make_image_icon(cover_path, 164, checker=False))
         self.title.setText(track.title or "未知歌曲")
         self.artist.setText(track.artist or "未知艺人")

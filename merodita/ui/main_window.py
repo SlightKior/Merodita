@@ -48,11 +48,13 @@ from PySide6.QtWidgets import (
 from .. import APP_NAME
 from ..audio_fx import (
     CROSSFEED_PRESET_LABELS,
+    REVERB_PRESET_LABELS,
     AudioFxSettings,
     load_audio_fx,
     save_audio_fx,
 )
 from ..db import Repository
+from ..default_cover import ensure_default_cover, set_default_cover
 from ..library import LibraryService
 from ..curves import CurveData, load_curve_file
 from ..models import Headphone, Playlist, Scene, SegmentDraft, Track
@@ -83,6 +85,7 @@ from .dialogs import CurveCompareDialog
 from .library_dialog import LibraryDialog, choose_open_files
 from .manual_eq_panel import ManualEqPanel
 from .pick_dialogs import HeadphonePickerDialog, SongPickerDialog
+from .reverb_dialog import ReverbDialog
 from .settings_dialog import SettingsDialog
 from .shortcuts import (
     ShortcutHelpDialog,
@@ -151,6 +154,7 @@ class MainWindow(QMainWindow):
         self._ui_font_size = load_ui_font(paths.settings_path)[1]
         self._manual_eq = load_manual_eq(paths.settings_path)
         self._audio_fx = load_audio_fx(paths.settings_path)
+        self._default_cover_path = ensure_default_cover(paths)
         close_action = str(self.settings.value("ui/close_action", "exit") or "exit")
         self._close_action = close_action if close_action in {"exit", "tray"} else "exit"
         self._tray_icon: QSystemTrayIcon | None = None
@@ -472,6 +476,17 @@ class MainWindow(QMainWindow):
         self.top_library_button.clicked.connect(lambda: self._open_library(0))
         layout.addWidget(self.top_library_button)
 
+        self.top_reverb_dot = self._make_status_dot()
+        layout.addWidget(self.top_reverb_dot)
+        self.top_reverb_button = QPushButton("空间混响")
+        self.top_reverb_button.setObjectName("TopBarButton")
+        self.top_reverb_button.setCursor(Qt.PointingHandCursor)
+        self.top_reverb_button.setToolTip("打开空间混响与干湿比")
+        self.top_reverb_button.clicked.connect(self._open_reverb)
+        layout.addWidget(self.top_reverb_button)
+
+        self.top_crossfeed_dot = self._make_status_dot()
+        layout.addWidget(self.top_crossfeed_dot)
         self.top_crossfeed_button = QPushButton("Crossfeed")
         self.top_crossfeed_button.setObjectName("TopBarButton")
         self.top_crossfeed_button.setCursor(Qt.PointingHandCursor)
@@ -908,6 +923,15 @@ class MainWindow(QMainWindow):
                 return headphone
         return None
 
+    def _track_cover_path(self, track: Track | None) -> str | None:
+        if track is not None and track.cover is not None:
+            cover = Path(track.cover.path)
+            if cover.is_file():
+                return str(cover)
+        if self._default_cover_path is not None and Path(self._default_cover_path).is_file():
+            return str(self._default_cover_path)
+        return None
+
     def _track_by_id(self, track_id: int | None) -> Track | None:
         if track_id is None:
             return None
@@ -1172,10 +1196,7 @@ class MainWindow(QMainWindow):
             )
             item.setData(TRACK_FAVORITE_ROLE, bool(track.favorite))
             item.setData(TRACK_CURRENT_ROLE, track.id == current_id)
-            item.setData(
-                TRACK_COVER_ROLE,
-                track.cover.path if track.cover is not None else None,
-            )
+            item.setData(TRACK_COVER_ROLE, self._track_cover_path(track))
             item.setText(f"{track.title} {track.artist}".strip())
             item.setSizeHint(QSize(0, self._track_row_height()))
             self.track_list.addItem(item)
@@ -1234,7 +1255,7 @@ class MainWindow(QMainWindow):
         track = self._track_by_id(track_id)
         if track is None:
             return
-        self._track_hover_preview.show_track(track, QCursor.pos())
+        self._track_hover_preview.show_track(track, QCursor.pos(), self._track_cover_path(track))
 
     def _on_track_heart_clicked(self, track_id: int) -> None:
         self._hide_track_preview()
@@ -1702,6 +1723,14 @@ class MainWindow(QMainWindow):
         self._update_stage()
         self._request_render()
 
+    def _make_status_dot(self) -> QLabel:
+        dot = QLabel("●")
+        dot.setObjectName("TopStatusDot")
+        dot.setAlignment(Qt.AlignCenter)
+        dot.setFixedWidth(11)
+        dot.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        return dot
+
     def _update_crossfeed_button(self) -> None:
         if not hasattr(self, "top_crossfeed_button"):
             return
@@ -1716,6 +1745,32 @@ class MainWindow(QMainWindow):
         self.top_crossfeed_button.setToolTip(
             "Crossfeed 关闭" if not active else f"Crossfeed 已启用：{CROSSFEED_PRESET_LABELS.get(preset, '')}"
         )
+        if hasattr(self, "top_crossfeed_dot"):
+            self.top_crossfeed_dot.setProperty("active", "true" if active else "false")
+            self.top_crossfeed_dot.style().unpolish(self.top_crossfeed_dot)
+            self.top_crossfeed_dot.style().polish(self.top_crossfeed_dot)
+        reverb_active = self._audio_fx.reverb_enabled
+        if hasattr(self, "top_reverb_dot"):
+            self.top_reverb_dot.setProperty("active", "true" if reverb_active else "false")
+            self.top_reverb_dot.style().unpolish(self.top_reverb_dot)
+            self.top_reverb_dot.style().polish(self.top_reverb_dot)
+        if hasattr(self, "top_reverb_button"):
+            label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "关闭")
+            self.top_reverb_button.setToolTip(
+                "空间混响已关闭" if not reverb_active else f"空间混响：{label}，干湿比 {self._audio_fx.reverb_mix * 100:.0f}%"
+            )
+
+    def _open_reverb(self) -> None:
+        dialog = ReverbDialog(self._audio_fx, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self._audio_fx = dialog.value()
+        save_audio_fx(self.paths.settings_path, self._audio_fx)
+        self._update_crossfeed_button()
+        if self._current_track is not None and self._scene is not None:
+            self._request_render()
+        label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "关闭")
+        self._set_status(f"空间混响：{label}，干湿比 {self._audio_fx.reverb_mix * 100:.0f}%")
 
     def _open_crossfeed(self) -> None:
         dialog = CrossfeedDialog(self._audio_fx, self)
@@ -2422,7 +2477,7 @@ class MainWindow(QMainWindow):
                 subtitle=track.artist or "",
                 kind="cover",
                 placeholder="",
-                image_path=track.cover.path if track.cover else None,
+                image_path=self._track_cover_path(track),
                 link_text="",
             )
             self.album_tile.card.setToolTip("点击选择歌曲")
@@ -2895,6 +2950,7 @@ class MainWindow(QMainWindow):
             balance=self._audio_fx.balance,
             left_trim_db=self._audio_fx.left_trim_db,
             right_trim_db=self._audio_fx.right_trim_db,
+            default_cover_path=str(self._default_cover_path) if self._default_cover_path else None,
             parent=self,
         )
         if dialog.exec() != QDialog.Accepted:
@@ -2926,6 +2982,14 @@ class MainWindow(QMainWindow):
         set_wheel_changes_enabled(wheel_enabled)
         balance, left_trim, right_trim = dialog.channel_values()
         self._apply_channel_settings(balance, left_trim, right_trim)
+        cover_source = dialog.cover_source()
+        if cover_source:
+            try:
+                self._default_cover_path = set_default_cover(self.paths, cover_source)
+                self._rebuild_track_list()
+                self._update_stage()
+            except Exception as exc:  # noqa: BLE001
+                QMessageBox.warning(self, "默认封面", f"无法使用这张图片：{exc}")
         self.update()
         self._set_status("设置已应用")
 

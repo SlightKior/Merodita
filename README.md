@@ -10,8 +10,8 @@
 
 Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Releases](https://github.com/SlightKior/Merodita/releases)：
 
-- `MeroditaSetup-2.12.0.exe`：安装版，当前用户安装，不需要管理员权限
-- `MeroditaPortable-2.12.0.exe`：单文件便携版，不需要安装
+- `MeroditaSetup-2.13.0.exe`：安装版，当前用户安装，不需要管理员权限
+- `MeroditaPortable-2.13.0.exe`：单文件便携版，不需要安装
 - `SHA256SUMS.txt` 与 `THIRD_PARTY_NOTICES.txt`：校验值和第三方许可
 
 发行文件目前未做代码签名，Windows SmartScreen 可能提示“未知发布者”。
@@ -23,6 +23,10 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 - 歌曲库和队列都支持按添加时间、歌手、歌曲名、播放次数、专辑排序
 - 右键歌曲可分别选择“立即播放”“下一首播放（插队）”“添加到队列末尾”
 - 顶部 Crossfeed：关闭、轻柔、标准、较强和手动参数
+- 顶部空间混响：教室、浴室、大平层、极简客厅、山洞、教堂、天台、录音室、音乐厅、演唱会现场，干湿比默认 18%
+- 顶部 Crossfeed 和空间混响按钮前有状态圆点，关闭灰色、开启绿色
+- 没有歌曲封面时使用可替换的默认封面（设置里的“默认封面”页）
+- 应用图标和快捷方式图标使用 Merodita 角色图的圆角方形版本
 - 设置中的声道平衡和左右耳独立 -12 到 +12 dB 微调
 - 顺序、列表循环、单曲循环、随机播放
 - AutoEQ 预载曲线库和 AutoEQ 在线目录
@@ -46,6 +50,13 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 - “下一首播放（插队）”只把歌曲插到当前歌曲之后；“添加到队列末尾”只追加到最后。
 - 随机播放模式下，插队和末尾添加也会相应调整随机顺序。
 - 播放次数会在真正开始播放时写入 SQLite，可用于“播放次数”排序。
+
+## 空间混响与默认封面
+
+- 顶部“空间混响”提供 10 种空间预设：教室、浴室、大平层、极简客厅、山洞、教堂、天台、录音室、音乐厅、演唱会现场，也可以关闭。
+- “干湿比”滑块中，干（Dry）是原声，湿（Wet）是空间混响声；默认 18%，建议 15% 到 20%。
+- 混响使用合成脉冲响应卷积，在自动等响度匹配之前同时作用于补偿声和原声。
+- 没有封面的歌曲会自动使用 `%LOCALAPPDATA%\Merodita\default_cover.png`；设置里的“默认封面”页可以预览、更换或恢复内置图片。
 
 ## Crossfeed 与声道
 
@@ -101,7 +112,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前测试覆盖曲线解析、DSP、Crossfeed、声道微调、渲染缓存、自动响度、手动 PEQ、区间响度、播放次数、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。
+当前 47 项测试覆盖曲线解析、DSP、Crossfeed、空间混响、默认封面、声道微调、渲染缓存、自动响度、手动 PEQ、区间响度、播放次数、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。
 
 ## 打包
 
@@ -125,7 +136,7 @@ merodita/                 应用代码与内置资源
   manual_eq.py          16 段 PEQ
   timeline.py           时间段与区间响度操作
   rendering.py          FIR、混音、响度匹配与峰值保护
-tests/                  45 项自动化测试
+tests/                  47 项自动化测试
   fixtures/             两条公开 AutoEQ 测试曲线
 scripts/                演示数据和 AutoEQ 目录生成脚本
 packaging/              Inno Setup 安装器脚本

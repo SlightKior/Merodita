@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QFont
+from PySide6.QtGui import QDesktopServices, QFont, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFileDialog,
     QComboBox,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -45,10 +46,12 @@ class SettingsDialog(FramelessDialog):
         balance: float = 0.0,
         left_trim_db: float = 0.0,
         right_trim_db: float = 0.0,
+        default_cover_path: str | None = None,
         parent=None,
     ) -> None:
         super().__init__(parent)
         self.paths = paths
+        self._default_cover_source: str | None = None
         self.setWindowTitle("设置")
         self.setMinimumSize(760, 700)
         self.resize(800, 780)
@@ -227,6 +230,43 @@ class SettingsDialog(FramelessDialog):
         channel_layout.addStretch(1)
         self.tabs.addTab(self.channel_page, "声道")
 
+        self.cover_page = QWidget()
+        cover_layout = QVBoxLayout(self.cover_page)
+        cover_layout.setContentsMargins(0, 12, 0, 4)
+        cover_layout.setSpacing(14)
+        cover_panel = QFrame()
+        cover_panel.setObjectName("Panel")
+        cover_panel_layout = QVBoxLayout(cover_panel)
+        cover_panel_layout.setContentsMargins(18, 16, 18, 16)
+        cover_panel_layout.setSpacing(10)
+        cover_title = QLabel("没有封面时使用的默认图片")
+        cover_title.setObjectName("SideTitle")
+        cover_panel_layout.addWidget(cover_title)
+        self.cover_preview = QLabel()
+        self.cover_preview.setAlignment(Qt.AlignCenter)
+        self.cover_preview.setFixedSize(210, 210)
+        self.cover_preview.setStyleSheet("border: 1px solid rgba(124,156,192,90); border-radius: 8px;")
+        cover_panel_layout.addWidget(self.cover_preview, 0, Qt.AlignHCenter)
+        self.cover_info = QLabel("")
+        self.cover_info.setObjectName("DialogMuted")
+        self.cover_info.setWordWrap(True)
+        cover_panel_layout.addWidget(self.cover_info)
+        cover_buttons = QHBoxLayout()
+        choose_button = QPushButton("更换默认封面...")
+        choose_button.setObjectName("GhostButton")
+        choose_button.clicked.connect(self._choose_default_cover)
+        cover_buttons.addWidget(choose_button)
+        reset_button = QPushButton("恢复内置默认")
+        reset_button.setObjectName("GhostButton")
+        reset_button.clicked.connect(self._reset_default_cover)
+        cover_buttons.addWidget(reset_button)
+        cover_buttons.addStretch(1)
+        cover_panel_layout.addLayout(cover_buttons)
+        cover_layout.addWidget(cover_panel)
+        cover_layout.addStretch(1)
+        self.tabs.addTab(self.cover_page, "默认封面")
+        self._set_cover_preview(default_cover_path)
+
         self.shortcut_page = QWidget()
         shortcut_layout = QVBoxLayout(self.shortcut_page)
         shortcut_layout.setContentsMargins(0, 12, 0, 4)
@@ -268,6 +308,42 @@ class SettingsDialog(FramelessDialog):
             self.shortcut_editor.bindings(),
             str(self.close_action_combo.currentData() or "exit"),
         )
+
+    def cover_source(self) -> str | None:
+        return self._default_cover_source
+
+    def _set_cover_preview(self, path: str | None) -> None:
+        pixmap = QPixmap(path) if path else QPixmap()
+        if pixmap.isNull():
+            self.cover_preview.setPixmap(QPixmap())
+            self.cover_preview.setText("暂无默认封面")
+            self.cover_info.setText("未设置默认封面。点击下方按钮选择一张图片。")
+            return
+        self.cover_preview.setText("")
+        self.cover_preview.setPixmap(
+            pixmap.scaled(200, 200, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        )
+        self.cover_info.setText(str(path))
+
+    def _choose_default_cover(self) -> None:
+        start = self._default_cover_source or str(self.paths.root)
+        path, _selected = QFileDialog.getOpenFileName(
+            self,
+            "选择默认封面",
+            start,
+            "图片 (*.png *.jpg *.jpeg *.webp *.bmp);;所有文件 (*)",
+        )
+        if not path:
+            return
+        self._default_cover_source = path
+        self._set_cover_preview(path)
+
+    def _reset_default_cover(self) -> None:
+        bundled = package_asset("default_cover.png")
+        if not bundled.is_file():
+            return
+        self._default_cover_source = str(bundled)
+        self._set_cover_preview(str(bundled))
 
     def channel_values(self) -> tuple[float, float, float]:
         return (
