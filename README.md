@@ -1,0 +1,115 @@
+# Sonnet 云视听
+
+一个 Windows 本地桌面播放器，用源耳机和目标耳机的频响曲线做差分补偿，并通过时间轴把一首歌的不同时间段映射到不同的目标耳机或原声。
+
+![Sonnet 云视听主界面](docs/preview.png)
+
+> 截图使用仓库内的演示脚本生成，封面、耳机插画和音频均为合成素材。
+
+## 功能
+
+- 本地音乐库、播放队列、歌单、喜欢和搜索
+- 顺序、列表循环、单曲循环、随机播放
+- AutoEQ 预载曲线库和 AutoEQ 在线目录
+- 耳机曲线、耳机照片、专辑封面和 AutoEQ 四个素材页签
+- 时间轴分段目标：不同区间可以使用不同目标耳机或原声
+- FIR 频响补偿和 A/B 原声对比
+- ITU-R BS.1770 K 加权门控积分响度匹配
+- 右侧 16 段手动 PEQ：增益、Q、预增益和滤波类型
+- 右侧“区间响度”：按开始/结束时间叠加 -18 到 +18 dB 手动响度
+- 时间轴撤销/重做
+- 9 套配色、字体大小、滚轮行为设置
+- 28 个可自定义快捷键
+- 关闭窗口时直接退出，或隐藏到系统托盘继续播放
+- 无边框深色界面，全部离线运行
+
+## 界面与设计
+
+- 主试听区从左到右是专辑封面、源耳机和目标耳机。
+- 源耳机和目标耳机各由上下两个等宽矩形组成：上方是耳机图片，没有图片时显示耳机名称；下方是以 1 kHz 归零的频响曲线。
+- 右侧边栏包含耳机选择、时间段编辑、区间响度、输出设备、手动 EQ 和素材入口。
+- 播放控制使用图标按钮，时间轴不同颜色代表不同目标耳机，灰色代表原声。
+- 左侧每首歌的爱心在行首，点击即可喜欢或取消喜欢。
+- 鼠标悬停歌曲约 2.5 秒会显示封面、标题、歌手和专辑。
+
+## 响度与均衡
+
+- 补偿后的音频按 ITU-R BS.1770 的 K 加权、400 毫秒分块、75% 重叠和门控积分响度测量，并与未处理原声比较，把增益差应用到处理后的声音。
+- 手动 EQ 叠加在频响补偿之后、自动等响度匹配之前。
+- 手动区间响度叠加在自动等响度匹配之后，只影响指定区间，其他区间保持原来的自动匹配结果。
+- 区间响度的边界沿用“段落淡化”的时长做平滑过渡。
+- 最后应用统一的峰值保护；A/B 原声始终不加手动 EQ 和手动区间响度。
+- 区间响度按歌曲保存在场景中，并参与时间轴撤销/重做。
+
+## 运行
+
+需要 Windows 10/11 x64 和 Python 3.13。
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m sonnet
+```
+
+也可以双击 `run.bat` 创建环境并启动，或双击 `Sonnet.bat` 使用现有环境。
+
+## 数据位置
+
+- 源码运行：默认使用项目目录下的 `data`。
+- 安装版和独立运行时：默认使用 `%LOCALAPPDATA%\SonnetCloudAudition`。
+- 数据目录包含数据库、设置、曲线、照片、封面、日志和备份。
+- 更新程序不会删除用户数据。自动备份位于数据目录的 `backups`。
+
+## AutoEQ
+
+`sonnet/assets/autoeq` 内置了 AutoEQ 的 475 条头戴式过耳曲线及目录，数据来自 [AutoEQ](https://github.com/jaakkopasanen/AutoEq)，使用 MIT License。完整声明见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 和 `LICENSES/`。
+
+## 测试
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+当前测试覆盖曲线解析、DSP、渲染缓存、自动响度、手动 PEQ、区间响度、SQLite 持久化、时间轴、快捷键、主题和 AutoEQ 目录。
+
+## 打包
+
+```powershell
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --name Sonnet `
+  --icon "sonnet\assets\icon.ico" --add-data "sonnet\assets;sonnet\assets" `
+  --collect-all soundfile --collect-all sounddevice `
+  --exclude-module mutagen --exclude-module pytest --exclude-module _pytest --exclude-module setuptools `
+  launch_sonnet.py
+```
+
+单文件便携版把 `--windowed` 换成 `--onefile --windowed --name SonnetPortable`。Windows 安装器使用 Inno Setup 6 编译 `packaging/SonnetInstaller.iss`。
+
+## 目录结构
+
+```text
+sonnet/                 应用代码与内置资源
+  ui/                   PySide6 界面
+  assets/               AutoEQ 数据与应用图标
+  loudness.py           BS.1770 积分响度
+  manual_eq.py          16 段 PEQ
+  timeline.py           时间段与区间响度操作
+  rendering.py          FIR、混音、响度匹配与峰值保护
+tests/                  40 项自动化测试
+  fixtures/             两条公开 AutoEQ 测试曲线
+scripts/                演示数据和 AutoEQ 目录生成脚本
+packaging/              Inno Setup 安装器脚本
+docs/preview.png        合成素材生成的主界面预览
+LICENSES/               第三方许可证全文
+```
+
+## 第三方许可
+
+- Qt / PySide6 / shiboken6：LGPL-3.0-only
+- libsndfile：LGPL-2.1
+- PyInstaller：GPL-2.0 加 bootloader exception
+- AutoEQ、tinytag、sounddevice 等：MIT
+- NumPy、SciPy、soundfile：BSD
+- Pillow：HPND
+- Python：PSF
+
+应用源码和原创美术暂未声明单独的开源许可证。第三方组件按各自许可证分发。

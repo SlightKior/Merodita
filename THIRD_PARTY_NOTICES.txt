@@ -1,0 +1,70 @@
+Sonnet 云视听 2.10.0
+Third-party notices and license information
+==================================================
+
+This application bundles or uses the following third-party software and data.
+The full license texts are in the LICENSES folder next to this file. When
+Sonnet is distributed as a single executable, the same folder is available
+inside the application resources and through 设置 > 第三方许可.
+
+AutoEQ
+------
+The preloaded headphone frequency-response curves, catalog, and index are
+derived from the AutoEQ project by Jaakko Pasanen.
+Project: https://github.com/jaakkopasanen/AutoEq
+License: MIT (full text: LICENSES/AutoEQ-MIT.txt)
+AutoEQ is not affiliated with this application and does not endorse it.
+
+Qt, PySide6 and shiboken6
+-------------------------
+The user interface uses Qt for Python (PySide6) and shiboken6.
+License: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only.
+This application uses them under LGPL-3.0-only.
+License text: LICENSES/LGPL-3.0.txt
+Qt source: https://download.qt.io/official_releases/qt/
+PySide6 source: https://code.qt.io/cgit/pyside/pyside-setup.git
+The Qt/PySide6 DLLs are included as separate files in the installed
+application's _internal\PySide6 folder, so they can be replaced by the user.
+
+libsndfile
+----------
+FLAC and MP3 decoding uses libsndfile.
+License: LGPL-2.1 (full text: LICENSES/libsndfile-LGPL-2.1.txt)
+Source: https://github.com/libsndfile/libsndfile
+The libsndfile DLL is a separate file in _internal\_soundfile_data and can be
+replaced by the user.
+
+PyInstaller
+-----------
+Application packaging uses the PyInstaller bootloader and runtime.
+License: GPL-2.0 with the PyInstaller bootloader exception.
+Full text: LICENSES/PyInstaller-GPL-with-exception.txt
+The bootloader exception permits distribution of bundled applications under
+other licenses. The application is packaged with PyInstaller.
+Project: https://pyinstaller.org/
+
+Metadata and audio libraries
+----------------------------
+tinytag                 MIT                 LICENSES/tinytag-MIT.txt
+soundfile (Python)      BSD-3-Clause        LICENSES/soundfile-BSD.txt
+sounddevice             MIT                 LICENSES/sounddevice-MIT.txt
+PortAudio               MIT                 https://www.portaudio.com/license.html
+NumPy                   BSD-3-Clause        LICENSES/numpy-BSD.txt
+SciPy                   BSD-3-Clause        LICENSES/scipy-BSD.txt
+Pillow                  HPND                LICENSES/Pillow-HPND.txt
+Python                  PSF-2.0             LICENSES/Python-PSF.txt
+
+Earlier versions used Mutagen for reading song tags. That dependency has been
+removed; song metadata and embedded covers are now read by tinytag.
+
+No warranty
+-----------
+This application and the third-party components are provided "as is", without
+warranty of any kind. Headphone measurement data may be inaccurate for your
+specific headphone, fit, or measurement conditions. The software is a listening
+and experimentation tool, not a medical or hearing-safety device.
+
+Trademarks
+----------
+Headphone and brand names shown in the AutoEQ catalog or imported libraries
+belong to their respective owners and are used only to identify products.

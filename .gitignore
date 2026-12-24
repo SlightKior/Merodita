@@ -1,0 +1,30 @@
+# Local user data and personal fixtures
+/data/
+/耳机图片/
+/频响曲线/
+Sonnetico.jpg
+/data-test/
+/.testdata/
+
+# Build output and environment
+/.venv/
+/build/
+/dist/
+/release/
+/release_build/
+/Sonnet.spec
+*.spec
+*.pyc
+__pycache__/
+.pytest_cache/
+*.egg-info/
+debug.log
+build-onedir.log
+
+# Old screenshots may contain the local music library
+/docs/curves.png
+/docs/library.png
+/docs/photos.png
+/docs/shortcut_settings.png
+
+sonnet-icon.ico
