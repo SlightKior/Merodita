@@ -27,7 +27,7 @@ DEFAULT_CROSSFEED_LEVEL_DB = -12.0
 DEFAULT_CROSSFEED_DELAY_MS = 0.4
 DEFAULT_CROSSFEED_CUTOFF_HZ = 3200.0
 REVERB_PRESETS = (
-    ("off", "关闭"),
+    ("off", "无"),
     ("classroom", "教室"),
     ("bathroom", "浴室"),
     ("large_flat", "大平层"),

@@ -1,7 +1,7 @@
 ﻿#pragma codepage 65001
 
 #define AppName "Merodita 云试听"
-#define AppVersion "2.13.0"
+#define AppVersion "2.14.0"
 #define AppPublisher "Merodita"
 #define AppExeName "Merodita.exe"
 
@@ -11,7 +11,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=2.13.0.0
+VersionInfoVersion=2.14.0.0
 VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} 安装程序
 VersionInfoCompany={#AppPublisher}
@@ -21,7 +21,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 AllowNoIcons=yes
 OutputDir=..\release
-OutputBaseFilename=MeroditaSetup-2.13.0
+OutputBaseFilename=MeroditaSetup-2.14.0
 SetupIconFile=..\merodita\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}
@@ -47,14 +47,15 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 Source: "..\release_build\onedir\dist\Merodita\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\USER_GUIDE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\merodita\assets\icon.ico"; DestDir: "{app}"; DestName: "Merodita.ico"; Flags: ignoreversion
 Source: "..\LICENSES\*"; DestDir: "{app}\LICENSES"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\Merodita.ico"; WorkingDir: "{app}"
 Name: "{group}\使用说明"; Filename: "{app}\USER_GUIDE.txt"
 Name: "{group}\第三方许可"; Filename: "{app}\THIRD_PARTY_NOTICES.txt"
 Name: "{group}\卸载 {#AppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\Merodita.ico"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "启动 {#AppName}"; Flags: nowait postinstall skipifsilent

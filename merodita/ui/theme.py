@@ -563,21 +563,7 @@ QPushButton#TopBarButton:hover {
     background: #1A3550;
     border-color: #7C9CC0;
 }
-QPushButton#TopBarButton[crossfeedActive="true"] {
-    background: #7C9CC0;
-    color: #0F2236;
-    border-color: #7C9CC0;
-    font-weight: 600;
-}
-QLabel#TopStatusDot {
-    color: #647587;
-    background: transparent;
-    font-size: 10px;
-    font-weight: 700;
-}
-QLabel#TopStatusDot[active="true"] {
-    color: #59D98F;
-}
+
 QPushButton#SidebarToggle {
     background: transparent;
     border: 1px solid #3A6BAA;

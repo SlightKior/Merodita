@@ -82,6 +82,7 @@ from .app_dialogs import AppMessageBox as QMessageBox
 from .app_dialogs import ask_text
 from .crossfeed_dialog import CrossfeedDialog
 from .dialogs import CurveCompareDialog
+from .effect_button import EffectButton
 from .library_dialog import LibraryDialog, choose_open_files
 from .manual_eq_panel import ManualEqPanel
 from .pick_dialogs import HeadphonePickerDialog, SongPickerDialog
@@ -476,22 +477,16 @@ class MainWindow(QMainWindow):
         self.top_library_button.clicked.connect(lambda: self._open_library(0))
         layout.addWidget(self.top_library_button)
 
-        self.top_reverb_dot = self._make_status_dot()
-        layout.addWidget(self.top_reverb_dot)
-        self.top_reverb_button = QPushButton("空间混响")
-        self.top_reverb_button.setObjectName("TopBarButton")
-        self.top_reverb_button.setCursor(Qt.PointingHandCursor)
-        self.top_reverb_button.setToolTip("打开空间混响与干湿比")
+        self.top_reverb_button = EffectButton("空间混响")
+        self.top_reverb_button.setToolTip("点击圆点开启/关闭，点击文字打开空间混响设置")
         self.top_reverb_button.clicked.connect(self._open_reverb)
+        self.top_reverb_button.dot_clicked.connect(self._toggle_reverb_dot)
         layout.addWidget(self.top_reverb_button)
 
-        self.top_crossfeed_dot = self._make_status_dot()
-        layout.addWidget(self.top_crossfeed_dot)
-        self.top_crossfeed_button = QPushButton("Crossfeed")
-        self.top_crossfeed_button.setObjectName("TopBarButton")
-        self.top_crossfeed_button.setCursor(Qt.PointingHandCursor)
-        self.top_crossfeed_button.setToolTip("打开 Crossfeed 预设与手动参数")
+        self.top_crossfeed_button = EffectButton("Crossfeed")
+        self.top_crossfeed_button.setToolTip("点击圆点开启/关闭，点击文字打开 Crossfeed 设置")
         self.top_crossfeed_button.clicked.connect(self._open_crossfeed)
+        self.top_crossfeed_button.dot_clicked.connect(self._toggle_crossfeed_dot)
         layout.addWidget(self.top_crossfeed_button)
         self._update_crossfeed_button()
 
@@ -1723,64 +1718,102 @@ class MainWindow(QMainWindow):
         self._update_stage()
         self._request_render()
 
-    def _make_status_dot(self) -> QLabel:
-        dot = QLabel("●")
-        dot.setObjectName("TopStatusDot")
-        dot.setAlignment(Qt.AlignCenter)
-        dot.setFixedWidth(11)
-        dot.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        return dot
-
     def _update_crossfeed_button(self) -> None:
         if not hasattr(self, "top_crossfeed_button"):
             return
         preset = self._audio_fx.crossfeed_preset
         active = preset != "off"
-        self.top_crossfeed_button.setText(
-            "Crossfeed" if not active else f"Crossfeed {CROSSFEED_PRESET_LABELS.get(preset, '')}"
-        )
-        self.top_crossfeed_button.setProperty("crossfeedActive", "true" if active else "false")
-        self.top_crossfeed_button.style().unpolish(self.top_crossfeed_button)
-        self.top_crossfeed_button.style().polish(self.top_crossfeed_button)
+        self.top_crossfeed_button.set_active(active)
         self.top_crossfeed_button.setToolTip(
-            "Crossfeed 关闭" if not active else f"Crossfeed 已启用：{CROSSFEED_PRESET_LABELS.get(preset, '')}"
+            "Crossfeed 关闭。点击圆点开启，点击文字打开设置"
+            if not active
+            else f"Crossfeed 已启用：{CROSSFEED_PRESET_LABELS.get(preset, '')}。点击圆点关闭，点击文字打开设置"
         )
-        if hasattr(self, "top_crossfeed_dot"):
-            self.top_crossfeed_dot.setProperty("active", "true" if active else "false")
-            self.top_crossfeed_dot.style().unpolish(self.top_crossfeed_dot)
-            self.top_crossfeed_dot.style().polish(self.top_crossfeed_dot)
         reverb_active = self._audio_fx.reverb_enabled
-        if hasattr(self, "top_reverb_dot"):
-            self.top_reverb_dot.setProperty("active", "true" if reverb_active else "false")
-            self.top_reverb_dot.style().unpolish(self.top_reverb_dot)
-            self.top_reverb_dot.style().polish(self.top_reverb_dot)
         if hasattr(self, "top_reverb_button"):
-            label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "关闭")
+            self.top_reverb_button.set_active(reverb_active)
+            label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "无")
             self.top_reverb_button.setToolTip(
-                "空间混响已关闭" if not reverb_active else f"空间混响：{label}，干湿比 {self._audio_fx.reverb_mix * 100:.0f}%"
+                "空间混响：无。点击圆点开启，点击文字打开设置"
+                if not reverb_active
+                else f"空间混响：{label}，干湿比 {self._audio_fx.reverb_mix * 100:.0f}%。点击圆点关闭，点击文字打开设置"
             )
+
+    def _apply_audio_fx(self, fx: AudioFxSettings) -> None:
+        self._audio_fx = fx
+        save_audio_fx(self.paths.settings_path, self._audio_fx)
+        self._update_crossfeed_button()
+        if self._current_track is not None and self._scene is not None:
+            self._request_render()
+
+    def _remember_presets(self, old: AudioFxSettings, new: AudioFxSettings) -> None:
+        if old.crossfeed_preset != "off":
+            self.settings.setValue("audio/crossfeed_last", old.crossfeed_preset)
+        if new.crossfeed_preset != "off":
+            self.settings.setValue("audio/crossfeed_last", new.crossfeed_preset)
+        if old.reverb_enabled:
+            self.settings.setValue("audio/reverb_last", old.reverb_preset)
+        if new.reverb_enabled:
+            self.settings.setValue("audio/reverb_last", new.reverb_preset)
+        self.settings.sync()
+
+    def _toggle_crossfeed_dot(self) -> None:
+        from dataclasses import replace
+
+        old = self._audio_fx
+        if old.crossfeed_preset != "off":
+            remembered = old.crossfeed_preset
+            self.settings.setValue("audio/crossfeed_last", remembered)
+            new = replace(old, crossfeed_preset="off")
+            status = "Crossfeed 关闭"
+        else:
+            remembered = str(self.settings.value("audio/crossfeed_last", "standard") or "standard")
+            if remembered not in CROSSFEED_PRESET_LABELS or remembered == "off":
+                remembered = "standard"
+            new = replace(old, crossfeed_preset=remembered)
+            status = f"Crossfeed：{CROSSFEED_PRESET_LABELS.get(remembered, remembered)}"
+        self._apply_audio_fx(new)
+        self._set_status(status)
+
+    def _toggle_reverb_dot(self) -> None:
+        from dataclasses import replace
+
+        old = self._audio_fx
+        if old.reverb_enabled:
+            remembered = old.reverb_preset
+            self.settings.setValue("audio/reverb_last", remembered)
+            new = replace(old, reverb_preset="off")
+            status = "空间混响：无"
+        else:
+            remembered = str(self.settings.value("audio/reverb_last", "classroom") or "classroom")
+            if remembered not in REVERB_PRESET_LABELS or remembered == "off":
+                remembered = "classroom"
+            preset = old.reverb_preset if old.reverb_preset != "off" else remembered
+            mix = old.reverb_mix if old.reverb_mix > 1e-6 else 0.18
+            new = replace(old, reverb_preset=preset, reverb_mix=mix)
+            status = f"空间混响：{REVERB_PRESET_LABELS.get(preset, preset)}，干湿比 {mix * 100:.0f}%"
+        self._apply_audio_fx(new)
+        self._set_status(status)
 
     def _open_reverb(self) -> None:
         dialog = ReverbDialog(self._audio_fx, self)
         if dialog.exec() != QDialog.Accepted:
             return
-        self._audio_fx = dialog.value()
-        save_audio_fx(self.paths.settings_path, self._audio_fx)
-        self._update_crossfeed_button()
-        if self._current_track is not None and self._scene is not None:
-            self._request_render()
-        label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "关闭")
+        old = self._audio_fx
+        new = dialog.value()
+        self._remember_presets(old, new)
+        self._apply_audio_fx(new)
+        label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "无")
         self._set_status(f"空间混响：{label}，干湿比 {self._audio_fx.reverb_mix * 100:.0f}%")
 
     def _open_crossfeed(self) -> None:
         dialog = CrossfeedDialog(self._audio_fx, self)
         if dialog.exec() != QDialog.Accepted:
             return
-        self._audio_fx = dialog.value()
-        save_audio_fx(self.paths.settings_path, self._audio_fx)
-        self._update_crossfeed_button()
-        if self._current_track is not None and self._scene is not None:
-            self._request_render()
+        old = self._audio_fx
+        new = dialog.value()
+        self._remember_presets(old, new)
+        self._apply_audio_fx(new)
         self._set_status(
             "Crossfeed：" + CROSSFEED_PRESET_LABELS.get(self._audio_fx.crossfeed_preset, "关闭")
         )
