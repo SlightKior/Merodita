@@ -38,6 +38,48 @@ def test_space_reverb_default_and_dry_wet_tail() -> None:
     assert np.allclose(dry_only, dry)
 
 
+def test_scene_reverb_presets_cover_the_listening_table() -> None:
+    from merodita.audio_fx import (
+        REVERB_PRESET_LABELS,
+        REVERB_PRESET_TUNING,
+        REVERB_PRESET_VALUES,
+        REVERB_PRESETS,
+        REVERB_RECOMMENDED_MIX,
+    )
+
+    scenes = {
+        "工作桌面": (0.2, 0.3, 5, 10),
+        "小卧室": (0.35, 0.5, 8, 12),
+        "榻榻米和室": (0.4, 0.6, 10, 15),
+        "深夜书房": (0.45, 0.65, 12, 18),
+        "轿车驾驶座": (0.15, 0.25, 2, 5),
+        "凌晨便利店": (0.5, 0.7, 10, 15),
+        "咖啡馆": (0.6, 0.9, 15, 22),
+        "木质老图书馆": (0.9, 1.3, 20, 30),
+        "地下停车场": (2.2, 3.5, 25, 40),
+        "欧洲老教堂石穹顶": (3.5, 6.0, 40, 65),
+        "高铁商务座": (0.25, 0.4, 5, 10),
+        "老城石板巷": (0.8, 1.2, 18, 28),
+        "末班地铁站": (1.8, 2.8, 25, 40),
+        "机场航站楼大厅": (2.0, 3.2, 30, 50),
+        "清晨公园": (0.5, 0.9, 20, 35),
+        "海边防波堤": (0.6, 1.1, 30, 50),
+        "露天音乐节后排草坪": (1.0, 1.8, 35, 60),
+    }
+    assert len(REVERB_PRESETS) == 28
+    for label, (rt_lo, rt_hi, pre_lo, pre_hi) in scenes.items():
+        assert label in REVERB_PRESET_LABELS.values()
+        key = next(key for key, value in REVERB_PRESET_LABELS.items() if value == label)
+        rt60, predelay_ms, damping_hz = REVERB_PRESET_VALUES[key]
+        assert rt_lo <= rt60 <= rt_hi
+        assert pre_lo <= predelay_ms <= pre_hi
+        assert 1000.0 < damping_hz < 10000.0
+    for outdoor in ("early_morning_park", "seaside_seawall", "open_air_festival"):
+        assert REVERB_RECOMMENDED_MIX[outdoor] < 0.15
+        assert REVERB_PRESET_TUNING[outdoor][1] < 1.0
+    assert REVERB_PRESET_TUNING["european_stone_church"][0] > 0.0
+
+
 def test_crossfeed_presets_and_persistence(tmp_path) -> None:
     default = AudioFxSettings(reverb_preset="off")
     assert not default.active

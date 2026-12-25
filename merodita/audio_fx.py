@@ -38,6 +38,23 @@ REVERB_PRESETS = (
     ("studio", "录音室"),
     ("concert_hall", "音乐厅"),
     ("concert", "演唱会现场"),
+    ("work_desk", "工作桌面"),
+    ("small_bedroom", "小卧室"),
+    ("tatami_room", "榻榻米和室"),
+    ("late_night_study", "深夜书房"),
+    ("car_cabin", "轿车驾驶座"),
+    ("midnight_convenience_store", "凌晨便利店"),
+    ("cafe", "咖啡馆"),
+    ("old_library", "木质老图书馆"),
+    ("underground_parking", "地下停车场"),
+    ("european_stone_church", "欧洲老教堂石穹顶"),
+    ("high_speed_rail_business", "高铁商务座"),
+    ("old_stone_alley", "老城石板巷"),
+    ("last_metro_station", "末班地铁站"),
+    ("airport_terminal", "机场航站楼大厅"),
+    ("early_morning_park", "清晨公园"),
+    ("seaside_seawall", "海边防波堤"),
+    ("open_air_festival", "露天音乐节后排草坪"),
 )
 REVERB_PRESET_LABELS = dict(REVERB_PRESETS)
 # (RT60 seconds, pre-delay ms, damping cutoff Hz)
@@ -52,6 +69,40 @@ REVERB_PRESET_VALUES = {
     "studio": (0.22, 6.0, 5500.0),
     "concert_hall": (2.20, 28.0, 3500.0),
     "concert": (1.70, 24.0, 3800.0),
+    # 17 scene presets. Values are chosen inside the listening table ranges.
+    "work_desk": (0.25, 7.5, 6500.0),
+    "small_bedroom": (0.42, 10.0, 3300.0),
+    "tatami_room": (0.50, 12.5, 3800.0),
+    "late_night_study": (0.55, 15.0, 3500.0),
+    "car_cabin": (0.20, 3.5, 5000.0),
+    "midnight_convenience_store": (0.60, 12.5, 7200.0),
+    "cafe": (0.75, 18.5, 3400.0),
+    "old_library": (1.10, 25.0, 4200.0),
+    "underground_parking": (2.85, 32.5, 1900.0),
+    "european_stone_church": (4.75, 52.5, 2800.0),
+    "high_speed_rail_business": (0.325, 7.5, 3000.0),
+    "old_stone_alley": (1.00, 23.0, 4600.0),
+    "last_metro_station": (2.30, 32.5, 5800.0),
+    "airport_terminal": (2.60, 40.0, 5000.0),
+    "early_morning_park": (0.55, 28.0, 5500.0),
+    "seaside_seawall": (0.65, 42.0, 3800.0),
+    "open_air_festival": (1.05, 50.0, 3200.0),
+}
+# A short wet tail is not enough on its own for outdoors. These presets use
+# a slightly longer pre-delay, gentle low-pass and a lower default wet level.
+REVERB_RECOMMENDED_MIX = {
+    "early_morning_park": 0.10,
+    "seaside_seawall": 0.09,
+    "open_air_festival": 0.12,
+}
+# (low-cut Hz, early-reflection scale); only special cases are listed.
+REVERB_PRESET_TUNING = {
+    "car_cabin": (55.0, 1.0),
+    "underground_parking": (55.0, 1.0),
+    "european_stone_church": (85.0, 1.0),
+    "early_morning_park": (0.0, 0.40),
+    "seaside_seawall": (0.0, 0.25),
+    "open_air_festival": (0.0, 0.55),
 }
 DEFAULT_REVERB_PRESET = "classroom"
 DEFAULT_REVERB_MIX = 0.18
@@ -203,7 +254,7 @@ def with_preset(fx: AudioFxSettings, preset: str) -> AudioFxSettings:
     return replace(fx, crossfeed_preset=preset)
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=64)
 def _room_impulse(sample_rate: int, preset: str, channel: int) -> np.ndarray:
     """Deterministic synthetic room impulse response used for space presets."""
     from scipy.signal import butter, sosfilt
@@ -216,10 +267,14 @@ def _room_impulse(sample_rate: int, preset: str, channel: int) -> np.ndarray:
     envelope = np.exp(-time * (6.9078 / max(0.05, rt60)))
     sos = butter(2, min(damping_hz, sample_rate * 0.45), "lowpass", fs=sample_rate, output="sos")
     impulse = sosfilt(sos, noise) * envelope
+    low_cut_hz, early_scale = REVERB_PRESET_TUNING.get(preset, (0.0, 1.0))
     for delay_s, gain in ((0.011, 0.35), (0.023, 0.22), (0.037, 0.14), (0.053, 0.08)):
         index = int(delay_s * sample_rate)
         if index < frames:
-            impulse[index] += gain
+            impulse[index] += gain * early_scale
+    if low_cut_hz > 0.0:
+        high_sos = butter(2, low_cut_hz, "highpass", fs=sample_rate, output="sos")
+        impulse = sosfilt(high_sos, impulse)
     predelay = int(round(predelay_ms / 1000.0 * sample_rate))
     impulse = np.concatenate([np.zeros(predelay), impulse])
     energy = float(np.sqrt(np.sum(impulse * impulse)))
