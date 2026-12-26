@@ -369,6 +369,11 @@ QWidget#TopBar QPushButton#TopBarButton, QWidget#TopBar QPushButton#SidebarToggl
 QWidget#TopBar QPushButton#AccentButton, QWidget#Sidebar QPushButton#CurveLink {
     background: transparent; border: none; color: @ink; font-weight: 600;
 }
+QWidget#TopBar QPushButton#PluginNavButton {
+    background: transparent; border: none; color: @ink; font-weight: 600;
+}
+QWidget#TopBar QPushButton#PluginNavButton:hover,
+QWidget#TopBar QPushButton#PluginNavButton:checked { color: @accent; }
 QWidget#Sidebar QPushButton#CurveLink, QWidget#TopBar QPushButton#TopBarButton:hover,
 QWidget#TopBar QPushButton#AccentButton:hover, QWidget#TopBar QPushButton#SidebarToggle:hover { color: @accent; }
 QWidget#Sidebar QPushButton#CurveLink:disabled { color: @muted; }
@@ -405,6 +410,17 @@ QMenu, QMenu::item, QComboBox QAbstractItemView, QComboBox QAbstractItemView::it
 QMenu::item:selected { background: @accent; color: @base; }
 QComboBox QAbstractItemView::item:selected { background: @accent; color: @base; }
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: rgba(207,217,246,76); }
+QFrame#PluginRail, QFrame#PluginPanel {
+    background: rgba(16,20,34,110); border: 1px solid rgba(230,238,255,26); border-radius: 19px;
+}
+QFrame#PluginSubpanel, QFrame#PluginMetric {
+    background: rgba(222,230,255,15); border: 1px solid rgba(222,230,255,22); border-radius: 13px;
+}
+QPushButton#PluginCard {
+    background: rgba(222,230,255,18); border: 1px solid rgba(222,230,255,22); border-radius: 14px;
+}
+QPushButton#PluginCard:hover { background: rgba(223,230,255,40); border-color: rgba(223,230,255,45); }
+QPushButton#PluginCard:checked { background: rgba(223,230,255,45); border: 2px solid @accent; }
 """
 
 _MIST_LIGHT = """
@@ -440,6 +456,17 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { border-bottom-color: @ink; }
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { border-top-color: @ink; }
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: rgba(63,78,104,76); }
 QSlider::handle:horizontal { background: @accent; }
+QFrame#PluginRail, QFrame#PluginPanel {
+    background: rgba(255,255,255,135); border: 1px solid rgba(255,255,255,128); border-radius: 19px;
+}
+QFrame#PluginSubpanel, QFrame#PluginMetric {
+    background: rgba(255,255,255,120); border: 1px solid rgba(255,255,255,140); border-radius: 13px;
+}
+QPushButton#PluginCard {
+    background: rgba(255,255,255,150); border: 1px solid rgba(255,255,255,140); border-radius: 14px;
+}
+QPushButton#PluginCard:hover { background: rgba(255,255,255,230); border-color: @glow; }
+QPushButton#PluginCard:checked { background: rgba(255,255,255,235); border: 2px solid @accent; }
 """
 
 
@@ -1156,4 +1183,54 @@ QLabel#TrackFavorite {
     color: #E0B36B;
     font-size: 12px;
 }
+
+QWidget#PluginWorkspace, QStackedWidget#PluginPages { background: transparent; border: none; }
+QFrame#PluginRail, QFrame#PluginPanel {
+    background: #142B43;
+    border: 1px solid #2D5A7C;
+    border-radius: 19px;
+}
+QFrame#PluginSubpanel, QFrame#PluginMetric {
+    background: #1A3550;
+    border: 1px solid #2D5A7C;
+    border-radius: 13px;
+}
+QLabel#PluginHeading { color: #F4F8FC; font-size: 29px; font-weight: 600; }
+QLabel#PluginSubtitle { color: #A9C0DA; font-size: 13px; }
+QLabel#PluginPageTitle { color: #F4F8FC; font-size: 26px; font-weight: 600; }
+QLabel#PluginPageSubtitle { color: #A9C0DA; font-size: 13px; }
+QLabel#PluginSectionTitle { color: #F4F8FC; font-size: 16px; font-weight: 600; }
+QLabel#PluginFieldLabel { color: #A9C0DA; font-size: 12px; font-weight: 600; }
+QLabel#PluginMuted, QLabel#PluginHint { color: #A9C0DA; font-size: 12px; }
+QLabel#PluginRailTitle { color: #F4F8FC; font-size: 16px; font-weight: 600; }
+QLabel#PluginRailNote { color: #A9C0DA; font-size: 11px; }
+QLabel#PluginDirty { color: #E0B36B; font-size: 12px; }
+QLabel#PluginMixValue { color: #7C9CC0; font-size: 16px; font-weight: 600; }
+QLabel#PluginMetricValue { color: #F4F8FC; font-size: 18px; font-weight: 600; }
+QLabel#PluginMetricLabel { color: #A9C0DA; font-size: 11px; }
+QLabel#PluginBadge {
+    color: #A9C0DA; border: 1px solid #3A6BAA; border-radius: 11px;
+    padding: 4px 11px; font-size: 11px; font-weight: 600;
+}
+QLabel#PluginBadge[active="true"] { color: #EAF2FA; border-color: #7C9CC0; background: #2D5A7C; }
+QLabel#PluginGlyph { color: #7C9CC0; font-size: 27px; font-weight: 600; }
+QLabel#PluginCardTitle { color: #F4F8FC; font-size: 14px; font-weight: 600; }
+QLabel#PluginCardDescription { color: #A9C0DA; font-size: 11px; }
+QLabel#PluginCardStatus { color: #A9C0DA; font-size: 11px; }
+QLabel#PluginCardStatus[active="true"] { color: #7C9CC0; font-weight: 600; }
+QLabel#PluginCardArrow { color: #A9C0DA; font-size: 22px; }
+QLabel#PluginComingGlyph { color: #7C9CC0; font-size: 58px; font-weight: 600; }
+QLabel#PluginComingTitle { color: #F4F8FC; font-size: 18px; font-weight: 600; }
+QPushButton#PluginCard {
+    text-align: left; background: #1A3550; border: 1px solid #2D5A7C;
+    border-radius: 14px; padding: 0px; min-height: 86px; max-height: 86px;
+}
+QPushButton#PluginCard:hover { background: #2D5A7C; border-color: #7C9CC0; }
+QPushButton#PluginCard:checked { background: #2D5A7C; border: 2px solid #7C9CC0; }
+QPushButton#PluginNavButton {
+    background: transparent; border: 1px solid #3A6BAA; color: #F4F8FC;
+    padding: 7px 12px; border-radius: 10px; font-weight: 600;
+}
+QPushButton#PluginNavButton:hover { background: #1A3550; border-color: #7C9CC0; }
+QPushButton#PluginNavButton:checked { background: #7C9CC0; color: #0F2236; border-color: #7C9CC0; }
 """

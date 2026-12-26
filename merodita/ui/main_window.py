@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QSystemTrayIcon,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -86,13 +87,11 @@ from ..timeline import (
 )
 from .app_dialogs import AppMessageBox as QMessageBox
 from .app_dialogs import ask_text
-from .crossfeed_dialog import CrossfeedDialog
 from .dialogs import CurveCompareDialog
-from .effect_button import EffectButton
 from .library_dialog import LibraryDialog, choose_open_files
 from .manual_eq_panel import ManualEqPanel
 from .pick_dialogs import HeadphonePickerDialog, SongPickerDialog
-from .reverb_dialog import ReverbDialog
+from .plugin_workspace import PluginWorkspace
 from .settings_dialog import SettingsDialog
 from .shortcuts import (
     ShortcutHelpDialog,
@@ -268,6 +267,7 @@ class MainWindow(QMainWindow):
     # 界面搭建
 
     def _build_ui(self) -> None:
+        self._plugin_mode = False
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(1320, 800)
         self.resize(1440, 900)
@@ -280,6 +280,10 @@ class MainWindow(QMainWindow):
         outer.setSpacing(0)
         self.topbar = self._build_topbar()
         outer.addWidget(self.topbar)
+
+        self.content_stack = QStackedWidget()
+        self.content_stack.setObjectName("ContentStack")
+        outer.addWidget(self.content_stack, 1)
 
         body = QWidget()
         body_layout = QHBoxLayout(body)
@@ -306,7 +310,16 @@ class MainWindow(QMainWindow):
         holder_layout.setSpacing(0)
         holder_layout.addWidget(self.sidebar)
         body_layout.addWidget(self.sidebar_holder, 0)
-        outer.addWidget(body, 1)
+        self.player_page = body
+        self.content_stack.addWidget(self.player_page)
+        self.plugin_workspace = PluginWorkspace(self._audio_fx)
+        self.plugin_workspace.fx_apply_requested.connect(self._apply_plugin_fields)
+        self.plugin_workspace.return_requested.connect(
+            lambda: self.top_plugins_button.setChecked(False)
+        )
+        self.content_stack.addWidget(self.plugin_workspace)
+        self.content_stack.setCurrentWidget(self.player_page)
+        self._update_plugin_button()
         self._sync_interface_style()
 
     def _sync_interface_style(self) -> None:
@@ -540,18 +553,12 @@ class MainWindow(QMainWindow):
         self.top_library_button.clicked.connect(lambda: self._open_library(0))
         layout.addWidget(self.top_library_button)
 
-        self.top_reverb_button = EffectButton("空间混响")
-        self.top_reverb_button.setToolTip("点击圆点开启/关闭，点击文字打开空间混响设置")
-        self.top_reverb_button.clicked.connect(self._open_reverb)
-        self.top_reverb_button.dot_clicked.connect(self._toggle_reverb_dot)
-
-        self.top_crossfeed_button = EffectButton("Crossfeed")
-        self.top_crossfeed_button.setToolTip("点击圆点开启/关闭，点击文字打开 Crossfeed 设置")
-        self.top_crossfeed_button.clicked.connect(self._open_crossfeed)
-        self.top_crossfeed_button.dot_clicked.connect(self._toggle_crossfeed_dot)
-        layout.addWidget(self.top_crossfeed_button)
-        layout.addWidget(self.top_reverb_button)
-        self._update_crossfeed_button()
+        self.top_plugins_button = QPushButton("插件")
+        self.top_plugins_button.setObjectName("PluginNavButton")
+        self.top_plugins_button.setCheckable(True)
+        self.top_plugins_button.setCursor(Qt.PointingHandCursor)
+        self.top_plugins_button.toggled.connect(self._set_plugin_mode)
+        layout.addWidget(self.top_plugins_button)
 
         self.top_settings_button = QPushButton("设置")
         self.top_settings_button.setObjectName("TopBarButton")
@@ -1830,31 +1837,47 @@ class MainWindow(QMainWindow):
         self._update_stage()
         self._request_render()
 
-    def _update_crossfeed_button(self) -> None:
-        if not hasattr(self, "top_crossfeed_button"):
+    def _update_plugin_button(self) -> None:
+        if not hasattr(self, "top_plugins_button"):
             return
-        preset = self._audio_fx.crossfeed_preset
-        active = preset != "off"
-        self.top_crossfeed_button.set_active(active)
-        self.top_crossfeed_button.setToolTip(
-            "Crossfeed 关闭。点击圆点开启，点击文字打开设置"
-            if not active
-            else f"Crossfeed 已启用：{CROSSFEED_PRESET_LABELS.get(preset, '')}。点击圆点关闭，点击文字打开设置"
-        )
-        reverb_active = self._audio_fx.reverb_enabled
-        if hasattr(self, "top_reverb_button"):
-            self.top_reverb_button.set_active(reverb_active)
-            label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "无")
-            self.top_reverb_button.setToolTip(
-                "空间混响：无。点击圆点开启，点击文字打开设置"
-                if not reverb_active
-                else f"空间混响：{label}，干湿比 {self._audio_fx.reverb_mix * 100:.0f}%。点击圆点关闭，点击文字打开设置"
+        parts = []
+        if self._audio_fx.crossfeed_enabled:
+            label = CROSSFEED_PRESET_LABELS.get(self._audio_fx.crossfeed_preset, "")
+            parts.append(f"Crossfeed：{label}")
+        if self._audio_fx.reverb_enabled:
+            label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "")
+            parts.append(
+                f"场景混响：{label} · {round(self._audio_fx.reverb_mix * 100)}%"
             )
+        status = " · ".join(parts) if parts else "当前未启用"
+        self.top_plugins_button.setToolTip(f"打开插件界面 · {status}")
+
+    def _set_plugin_mode(self, enabled: bool) -> None:
+        if not hasattr(self, "content_stack") or not hasattr(self, "plugin_workspace"):
+            return
+        enabled = bool(enabled)
+        self._plugin_mode = enabled
+        if self.top_plugins_button.isChecked() != enabled:
+            self.top_plugins_button.blockSignals(True)
+            self.top_plugins_button.setChecked(enabled)
+            self.top_plugins_button.blockSignals(False)
+        self.content_stack.setCurrentWidget(self.plugin_workspace if enabled else self.player_page)
+        for widget in (
+            self.top_add_button,
+            self.top_library_button,
+            self.sidebar_toggle_button,
+        ):
+            widget.setVisible(not enabled)
+        if enabled:
+            self.plugin_workspace.set_audio_fx(self._audio_fx)
+            self._set_status("插件：Crossfeed、场景混响；器材模拟与环境声即将推出")
 
     def _apply_audio_fx(self, fx: AudioFxSettings) -> None:
         self._audio_fx = fx
         save_audio_fx(self.paths.settings_path, self._audio_fx)
-        self._update_crossfeed_button()
+        if hasattr(self, "plugin_workspace"):
+            self.plugin_workspace.set_audio_fx(fx)
+        self._update_plugin_button()
         if self._current_track is not None and self._scene is not None:
             self._request_render()
 
@@ -1869,66 +1892,45 @@ class MainWindow(QMainWindow):
             self.settings.setValue("audio/reverb_last", new.reverb_preset)
         self.settings.sync()
 
-    def _toggle_crossfeed_dot(self) -> None:
+    def _apply_plugin_fields(self, kind: str, payload: object) -> None:
         from dataclasses import replace
 
-        old = self._audio_fx
-        if old.crossfeed_preset != "off":
-            remembered = old.crossfeed_preset
-            self.settings.setValue("audio/crossfeed_last", remembered)
-            new = replace(old, crossfeed_preset="off")
-            status = "Crossfeed 关闭"
-        else:
-            remembered = str(self.settings.value("audio/crossfeed_last", "standard") or "standard")
-            if remembered not in CROSSFEED_PRESET_LABELS or remembered == "off":
-                remembered = "standard"
-            new = replace(old, crossfeed_preset=remembered)
-            status = f"Crossfeed：{CROSSFEED_PRESET_LABELS.get(remembered, remembered)}"
-        self._apply_audio_fx(new)
-        self._set_status(status)
-
-    def _toggle_reverb_dot(self) -> None:
-        from dataclasses import replace
-
-        old = self._audio_fx
-        if old.reverb_enabled:
-            remembered = old.reverb_preset
-            self.settings.setValue("audio/reverb_last", remembered)
-            new = replace(old, reverb_preset="off")
-            status = "空间混响：无"
-        else:
-            remembered = str(self.settings.value("audio/reverb_last", "classroom") or "classroom")
-            if remembered not in REVERB_PRESET_LABELS or remembered == "off":
-                remembered = "classroom"
-            preset = old.reverb_preset if old.reverb_preset != "off" else remembered
-            mix = old.reverb_mix if old.reverb_mix > 1e-6 else 0.18
-            new = replace(old, reverb_preset=preset, reverb_mix=mix)
-            status = f"空间混响：{REVERB_PRESET_LABELS.get(preset, preset)}，干湿比 {mix * 100:.0f}%"
-        self._apply_audio_fx(new)
-        self._set_status(status)
-
-    def _open_reverb(self) -> None:
-        dialog = ReverbDialog(self._audio_fx, self)
-        if dialog.exec() != QDialog.Accepted:
+        if not isinstance(payload, dict):
             return
         old = self._audio_fx
-        new = dialog.value()
-        self._remember_presets(old, new)
-        self._apply_audio_fx(new)
-        label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "无")
-        self._set_status(f"空间混响：{label}，干湿比 {self._audio_fx.reverb_mix * 100:.0f}%")
-
-    def _open_crossfeed(self) -> None:
-        dialog = CrossfeedDialog(self._audio_fx, self)
-        if dialog.exec() != QDialog.Accepted:
+        try:
+            if kind == "crossfeed":
+                preset = str(payload.get("crossfeed_preset", "off"))
+                if preset not in CROSSFEED_PRESET_LABELS:
+                    preset = "off"
+                new = replace(
+                    old,
+                    crossfeed_preset=preset,
+                    crossfeed_level_db=float(payload.get("crossfeed_level_db", old.crossfeed_level_db)),
+                    crossfeed_delay_ms=float(payload.get("crossfeed_delay_ms", old.crossfeed_delay_ms)),
+                    crossfeed_cutoff_hz=float(payload.get("crossfeed_cutoff_hz", old.crossfeed_cutoff_hz)),
+                )
+                status = (
+                    "Crossfeed：关闭"
+                    if preset == "off"
+                    else f"Crossfeed：{CROSSFEED_PRESET_LABELS.get(preset, preset)}"
+                )
+            elif kind == "reverb":
+                preset = str(payload.get("reverb_preset", "off"))
+                if preset not in REVERB_PRESET_LABELS:
+                    preset = "off"
+                mix = max(0.0, min(1.0, float(payload.get("reverb_mix", old.reverb_mix))))
+                new = replace(old, reverb_preset=preset, reverb_mix=mix)
+                label = REVERB_PRESET_LABELS.get(preset, "无")
+                status = f"场景混响：{label}，干湿比 {round(mix * 100)}%"
+            else:
+                return
+        except (TypeError, ValueError):
+            self._set_status("插件设置无效，尚未应用")
             return
-        old = self._audio_fx
-        new = dialog.value()
         self._remember_presets(old, new)
         self._apply_audio_fx(new)
-        self._set_status(
-            "Crossfeed：" + CROSSFEED_PRESET_LABELS.get(self._audio_fx.crossfeed_preset, "关闭")
-        )
+        self._set_status(status)
 
     def _apply_channel_settings(self, balance: float, left_db: float, right_db: float) -> None:
         from dataclasses import replace

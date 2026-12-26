@@ -314,7 +314,7 @@ class SettingsDialog(FramelessDialog):
         self.prefetch_next_spin.setValue(max(0, min(3, int(prefetch_next))))
         prefetch_form.addRow("预渲染下一首", self.prefetch_next_spin)
         prefetch_note = QLabel(
-            "当前歌曲准备好后，后台使用当前曲线、EQ、Crossfeed、混响和声道设置预渲染相邻歌曲，"
+            "当前歌曲准备好后，后台使用当前曲线、EQ、Crossfeed、场景混响和声道设置预渲染相邻歌曲，"
             "结果保存在内存 LRU 缓存中。两边都设为 0 表示不预加载。"
             "每首约占用 100 MB 内存，建议先各设 1 首。"
         )
