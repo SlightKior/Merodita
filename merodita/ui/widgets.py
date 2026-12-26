@@ -1505,7 +1505,7 @@ class ResponseCurveCard(QWidget):
         note_start = 32 + painter.fontMetrics().horizontalAdvance("频响曲线")
         painter.setFont(ui_font(7.5))
         painter.setPen(QColor(COLORS["text_muted"]))
-        note = "原声 · dB" if self._flat else ("1 kHz 归零 · dB" if self._curve is not None else "")
+        note = "原声 dB" if self._flat else ("1 kHz 归零 dB" if self._curve is not None else "")
         space = rect.width() - note_start - 10
         if painter.fontMetrics().horizontalAdvance(note) > space:
             note = "原声" if self._flat else "dB"

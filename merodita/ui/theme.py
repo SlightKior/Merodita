@@ -421,6 +421,8 @@ QPushButton#PluginCard {
 }
 QPushButton#PluginCard:hover { background: rgba(223,230,255,40); border-color: rgba(223,230,255,45); }
 QPushButton#PluginCard:checked { background: rgba(223,230,255,45); border: 2px solid @accent; }
+QFrame#DeviceCard { background: rgba(222,230,255,12); border: 2px solid rgba(222,230,255,22); }
+QFrame#DeviceCard[selected="true"] { background: rgba(223,230,255,36); border-color: @accent; }
 """
 
 _MIST_LIGHT = """
@@ -467,6 +469,8 @@ QPushButton#PluginCard {
 }
 QPushButton#PluginCard:hover { background: rgba(255,255,255,230); border-color: @glow; }
 QPushButton#PluginCard:checked { background: rgba(255,255,255,235); border: 2px solid @accent; }
+QFrame#DeviceCard { background: rgba(255,255,255,140); border: 2px solid rgba(255,255,255,140); }
+QFrame#DeviceCard[selected="true"] { background: rgba(255,255,255,235); border-color: @accent; }
 """
 
 
@@ -1233,4 +1237,21 @@ QPushButton#PluginNavButton {
 }
 QPushButton#PluginNavButton:hover { background: #1A3550; border-color: #7C9CC0; }
 QPushButton#PluginNavButton:checked { background: #7C9CC0; color: #0F2236; border-color: #7C9CC0; }
+QWidget#DeviceCardInner, QWidget#DeviceLowerContent { background: transparent; }
+QFrame#DeviceCard {
+    background: #142B43; border: 2px solid #2D5A7C; border-radius: 14px;
+}
+QFrame#DeviceCard[selected="true"] { background: #1A3550; border-color: #7C9CC0; }
+QFrame#DeviceCard:focus { border-color: #7C9CC0; }
+QLabel#DeviceDisclaimer { color: #7C9CC0; font-size: 12px; font-weight: 600; }
+QLabel#DeviceCardHeader { color: #A9C0DA; font-size: 10px; }
+QLabel#DeviceCardName { color: #EAF2FA; font-size: 12px; font-weight: 600; }
+QLabel#DeviceCardPercent { color: #7C9CC0; font-size: 10px; }
+QLabel#DeviceChainArrow { color: #7C9CC0; font-size: 18px; font-weight: 600; }
+QLabel#DeviceValueLabel { color: #7C9CC0; font-size: 12px; font-weight: 600; }
+QLabel#DeviceCreativeBadge {
+    color: #E0B36B; border: 1px solid #3A6BAA; border-radius: 8px;
+    padding: 4px 8px; font-size: 11px;
+}
+QCheckBox#DeviceBypass { color: #A9C0DA; font-size: 10px; spacing: 3px; }
 """

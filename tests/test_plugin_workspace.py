@@ -46,9 +46,11 @@ def test_plugins_replace_legacy_effect_buttons_and_switch_main_views(tmp_path) -
             "环境声",
         ]
         assert [card.status_label.text() for card in workspace._cards][-2:] == [
-            "即将推出",
+            "未启用",
             "即将推出",
         ]
+        assert card_title(workspace._cards[2]) == "器材模拟"
+        assert workspace.device_page.applied_chain.enabled is False
         assert len(workspace.pages) == 4
         assert workspace.selected_plugin == "crossfeed"
 
@@ -75,6 +77,10 @@ def test_plugins_replace_legacy_effect_buttons_and_switch_main_views(tmp_path) -
         app.processEvents()
 
 
+def card_title(card) -> str:
+    return card.title_label.text()
+
+
 def test_crossfeed_page_applies_manual_values_and_reset_restores_applied(tmp_path) -> None:
     app, paths, repo, win = _window(tmp_path)
     try:
@@ -98,7 +104,7 @@ def test_crossfeed_page_applies_manual_values_and_reset_restores_applied(tmp_pat
         assert fx.crossfeed_delay_ms == 0.55
         assert fx.crossfeed_cutoff_hz == 4200.0
         assert load_audio_fx(paths.settings_path).crossfeed_preset == "manual"
-        assert win.plugin_workspace._cards[0].status_label.text() == "已启用 · 手动"
+        assert win.plugin_workspace._cards[0].status_label.text() == "已启用：手动"
         assert not page.apply_button.isEnabled()
 
         page.level_spin.setValue(-20.0)
@@ -141,7 +147,7 @@ def test_reverb_page_uses_outdoor_recommendation_and_keeps_independent_settings(
         assert win._audio_fx.reverb_preset == "seaside_seawall"
         assert win._audio_fx.reverb_mix == 0.09
         assert load_audio_fx(paths.settings_path).reverb_mix == 0.09
-        assert workspace._cards[1].status_label.text() == "已启用 · 海边防波堤 · 9%"
+        assert workspace._cards[1].status_label.text() == "已启用：海边防波堤，9%"
 
         page.preset_combo.setCurrentIndex(page.preset_combo.findData("european_stone_church"))
         assert page.mix_slider.value() == 18

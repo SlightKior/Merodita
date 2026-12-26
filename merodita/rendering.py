@@ -21,6 +21,8 @@ from .audio_io import (
     decode_audio,
 )
 from .curves import CurveError, correction_curve, load_curve_file
+from .device_chain import DeviceChainSettings
+from .device_dsp import apply_device_chain, device_chain_has_effect
 from .dsp import apply_fir, design_minimum_phase_fir
 from .loudness import integrated_loudness, loudness_match_gain
 from .manual_eq import ManualEq, apply_manual_eq, default_manual_eq, manual_eq_active
@@ -55,6 +57,7 @@ class RenderRequest:
     crossfade_ms: int
     manual_eq: ManualEq = field(default_factory=default_manual_eq)
     audio_fx: AudioFxSettings | None = None
+    device_chain: DeviceChainSettings | None = None
     progress: Callable[[str], None] | None = field(default=None, repr=False, compare=False)
     should_cancel: Callable[[], bool] | None = field(default=None, repr=False, compare=False)
 
@@ -75,6 +78,8 @@ class RenderResult:
     normalized_lufs: float | None = None
     loudness_matched: bool = False
     manual_loudness_applied: bool = False
+    device_applied: bool = False
+    processed_changed: bool = False
 
     @property
     def frames(self) -> int:
@@ -112,6 +117,7 @@ def _render_signature(
         int(request.crossfade_ms),
         request.manual_eq.cache_key(),
         request.audio_fx.cache_key() if request.audio_fx is not None else None,
+        request.device_chain.cache_key() if request.device_chain is not None else None,
     )
 
 
@@ -398,6 +404,28 @@ class RenderEngine:
             if request.should_cancel and request.should_cancel():
                 raise RenderCancelled()
 
+        device_applied = bool(
+            request.device_chain is not None
+            and device_chain_has_effect(request.device_chain)
+        )
+        if device_applied:
+            # Deliberate decision: the device flavour is part of the processed
+            # branch only. The dry reference is the same unflavoured input used
+            # for the original A/B path and for loudness matching. Putting this
+            # after manual EQ keeps the existing headphone compensation intact;
+            # putting it before audio_fx keeps crossfeed/reverb as master FX
+            # shared by both branches.
+            if request.progress:
+                request.progress("正在应用器材模拟")
+            processed = apply_device_chain(
+                processed,
+                sample_rate,
+                request.device_chain,
+                should_cancel=request.should_cancel,
+            )
+            if request.should_cancel and request.should_cancel():
+                raise RenderCancelled()
+
         fx_changed = request.audio_fx is not None and request.audio_fx.active
         fx_key = request.audio_fx.cache_key() if request.audio_fx is not None else None
         dry_key = (self._track_key, fx_key)
@@ -424,7 +452,7 @@ class RenderEngine:
         reference_lufs: float | None = None
         normalized_lufs: float | None = None
         loudness_matched = False
-        processed_changed = not bypass_all or manual_changed or fx_changed
+        processed_changed = not bypass_all or manual_changed or device_applied or fx_changed
         if processed_changed:
             if request.progress:
                 request.progress("正在匹配原声响度")
@@ -495,6 +523,8 @@ class RenderEngine:
             normalized_lufs=normalized_lufs,
             loudness_matched=loudness_matched,
             manual_loudness_applied=manual_loudness_applied,
+            device_applied=device_applied,
+            processed_changed=processed_changed,
         )
         self._last_signature = signature
         self._last_result = result

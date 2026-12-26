@@ -1,0 +1,1184 @@
+{
+  "version": 1,
+  "disclaimer": "风格化调音，非实物测量或 1:1 复刻。参数是创意目标，不是厂家实测。",
+  "eq": {
+    "low": {
+      "frequency_hz": 90.0,
+      "q": 0.65
+    },
+    "mid": {
+      "frequency_hz": 900.0,
+      "q": 0.7
+    },
+    "high": {
+      "frequency_hz": 8000.0,
+      "q": 0.65
+    }
+  },
+  "default_items": {
+    "source": "source_digital",
+    "digital": "digital_direct",
+    "dac": "dac_reference",
+    "interconnect": "interconnect_direct",
+    "amp": "amp_reference",
+    "headphone": "headphone_direct"
+  },
+  "amp_compatibility": {
+    "A": [
+      "BJT",
+      "MOSFET",
+      "JFET",
+      "opamp",
+      "tube",
+      "hybrid"
+    ],
+    "AB": [
+      "BJT",
+      "MOSFET",
+      "JFET",
+      "opamp",
+      "tube",
+      "hybrid"
+    ],
+    "B": [
+      "BJT",
+      "MOSFET",
+      "JFET"
+    ],
+    "D": [
+      "MOSFET"
+    ],
+    "G/H": [
+      "BJT",
+      "MOSFET"
+    ]
+  },
+  "items": {
+    "amp_a_discrete": {
+      "tone_db": [
+        0.8,
+        0.4,
+        -0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.3,
+      "h3_percent": 0.08,
+      "description": "A 类分立：微暖、轻偶次、宽松。",
+      "amp_class": "A",
+      "amp_device": "BJT"
+    },
+    "amp_ab_opamp": {
+      "tone_db": [
+        0.3,
+        0.2,
+        0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.08,
+      "h3_percent": 0.1,
+      "description": "AB 类运放：均衡、干净、克制。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "amp_b_discrete": {
+      "tone_db": [
+        -0.3,
+        0.2,
+        0.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.05,
+      "h3_percent": 0.3,
+      "description": "B 类分立：轮廓偏硬，奇次略多。",
+      "amp_class": "B",
+      "amp_device": "BJT"
+    },
+    "amp_bjt": {
+      "tone_db": [
+        0.2,
+        0.3,
+        0.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.1,
+      "h3_percent": 0.18,
+      "description": "分立 BJT 器件风味：微微颗粒与硬度。",
+      "amp_device": "BJT"
+    },
+    "amp_class_a": {
+      "tone_db": [
+        0.8,
+        0.4,
+        -0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.25,
+      "h3_percent": 0.08,
+      "description": "A 类原型：轻偶次、宽松、微暖。",
+      "amp_class": "A"
+    },
+    "amp_class_ab": {
+      "tone_db": [
+        0.3,
+        0.2,
+        0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.06,
+      "h3_percent": 0.09,
+      "description": "AB 类原型：平衡、克制。",
+      "amp_class": "AB"
+    },
+    "amp_class_b": {
+      "tone_db": [
+        -0.3,
+        0.2,
+        0.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.04,
+      "h3_percent": 0.28,
+      "description": "B 类原型：略多奇次，轮廓偏硬。",
+      "amp_class": "B"
+    },
+    "amp_class_d": {
+      "tone_db": [
+        1.5,
+        -0.3,
+        0.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.04,
+      "h3_percent": 0.12,
+      "description": "D 类原型：深低频、收低中频，高效率感。",
+      "amp_class": "D"
+    },
+    "amp_class_gh": {
+      "tone_db": [
+        0.9,
+        -0.1,
+        0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.06,
+      "h3_percent": 0.16,
+      "description": "G/H 类原型：低频饱满，偏效率的风格。",
+      "amp_class": "G/H"
+    },
+    "amp_discrete": {
+      "tone_db": [
+        0.2,
+        0.4,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.18,
+      "h3_percent": 0.14,
+      "description": "分立耳放：中频实体感、略多偶次。",
+      "amp_device": "BJT"
+    },
+    "amp_jfet": {
+      "tone_db": [
+        0.1,
+        0.4,
+        -0.1
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.12,
+      "h3_percent": 0.08,
+      "description": "JFET 器件风味：中频圆润，柔和。",
+      "amp_device": "JFET"
+    },
+    "amp_mosfet": {
+      "tone_db": [
+        0.6,
+        0.2,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.1,
+      "h3_percent": 0.12,
+      "description": "MOSFET 器件风味：低频饱满，平滑。",
+      "amp_device": "MOSFET"
+    },
+    "amp_mosfet_a": {
+      "tone_db": [
+        0.7,
+        0.5,
+        -0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.18,
+      "h3_percent": 0.1,
+      "description": "MOSFET 甲类：温厚、速度快、略亮。",
+      "amp_class": "A",
+      "amp_device": "MOSFET"
+    },
+    "amp_opamp": {
+      "tone_db": [
+        0.2,
+        0.2,
+        0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.07,
+      "h3_percent": 0.09,
+      "description": "运放器件风味：克制、均衡。",
+      "amp_device": "opamp"
+    },
+    "amp_reference": {
+      "tone_db": [
+        0,
+        0,
+        0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "透明参考：不添加风味。",
+      "amp_class": "reference",
+      "amp_device": "reference"
+    },
+    "dac_ak4493s": {
+      "tone_db": [
+        0.4,
+        0.4,
+        -0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "圆润耐听，中频温暖。"
+    },
+    "dac_ak4497": {
+      "tone_db": [
+        0.5,
+        0.4,
+        -0.4
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "细致柔和，高频顺滑。"
+    },
+    "dac_ak4499ex": {
+      "tone_db": [
+        0.6,
+        0.5,
+        -0.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "柔顺且有密度，高频略收敛。"
+    },
+    "dac_cs43131": {
+      "tone_db": [
+        0.1,
+        0.25,
+        0.6
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "清润轻快，适合便携解码的创意方向。"
+    },
+    "dac_cs43198": {
+      "tone_db": [
+        0.2,
+        0.4,
+        1.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "清润通透，中高频更开阔。"
+    },
+    "dac_cs4398": {
+      "tone_db": [
+        0.3,
+        0.3,
+        0.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "柔顺平滑，轮廓不过分锐利。"
+    },
+    "dac_delta_sigma": {
+      "tone_db": [
+        0.1,
+        0.1,
+        0.4
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "现代 Delta Sigma 联想：干净、平顺、略亮。"
+    },
+    "dac_es9038pro": {
+      "tone_db": [
+        -0.3,
+        0.2,
+        1.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "轮廓鲜明，高频更有能量。"
+    },
+    "dac_es9039pro": {
+      "tone_db": [
+        -0.4,
+        0.25,
+        2.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "更锐利、更亮的高频轮廓。"
+    },
+    "dac_es9219": {
+      "tone_db": [
+        0.0,
+        0.2,
+        0.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "纤细清透，小尾巴式轻盈感。"
+    },
+    "dac_fpga": {
+      "tone_db": [
+        0.1,
+        -0.2,
+        0.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "通透、清晰，高频有光感。"
+    },
+    "dac_pcm1704": {
+      "tone_db": [
+        1.0,
+        1.0,
+        -0.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "中频密度高，声音厚实。"
+    },
+    "dac_pcm1794a": {
+      "tone_db": [
+        1.2,
+        0.5,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "扎实稳重，低频分量更足。"
+    },
+    "dac_r2r_nos": {
+      "tone_db": [
+        1.2,
+        0.8,
+        -2.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "R-2R NOS 联想：渐暗而自然。"
+    },
+    "dac_r2r_os": {
+      "tone_db": [
+        1.0,
+        0.7,
+        -1.6
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "R-2R 过采样联想：保留厚度，高频较亮。"
+    },
+    "dac_reference": {
+      "tone_db": [
+        0,
+        0,
+        0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "Reference：透明参考基线。"
+    },
+    "dac_tda1541": {
+      "tone_db": [
+        1.0,
+        1.5,
+        -1.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "TDA1541 与 A 采用相同创意方向；不声称两者存在实测差异。"
+    },
+    "dac_tda1541a": {
+      "tone_db": [
+        1.0,
+        1.5,
+        -1.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "醇厚的中频与柔和高频。"
+    },
+    "dac_tda1543": {
+      "tone_db": [
+        1.2,
+        1.3,
+        -2.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "更浓的复古厚度，高频更暗。"
+    },
+    "digital_aes": {
+      "tone_db": [
+        -0.05,
+        0.05,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "创意微 EQ：AES/EBU 联想，干净而略亮；真实数字传输应透明。",
+      "creative_micro_eq": true
+    },
+    "digital_coax": {
+      "tone_db": [
+        0.1,
+        0.05,
+        0.05
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "创意微 EQ：同轴线联想，低频略饱满；真实数字传输应透明。",
+      "creative_micro_eq": true
+    },
+    "digital_direct": {
+      "tone_db": [
+        0,
+        0,
+        0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "直通：完全透明，不处理。"
+    },
+    "digital_i2s": {
+      "tone_db": [
+        0.0,
+        -0.05,
+        0.25
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "创意微 EQ：I²S 联想，短链路清透感；真实数字传输应透明。",
+      "creative_micro_eq": true
+    },
+    "digital_optical": {
+      "tone_db": [
+        0.05,
+        0.0,
+        0.1
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "创意微 EQ：光纤联想，边缘略柔和；真实数字传输应透明。",
+      "creative_micro_eq": true
+    },
+    "digital_usb": {
+      "tone_db": [
+        0,
+        0,
+        0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "USB 数字传输：透明直通。"
+    },
+    "digital_usb_silver": {
+      "tone_db": [
+        0.0,
+        0.05,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "创意微 EQ：镀银联想带来一点清亮；真实数字传输应透明。",
+      "creative_micro_eq": true
+    },
+    "headphone_alloy": {
+      "tone_db": [
+        -0.05,
+        0.2,
+        0.55
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-金银合金：清亮而细腻。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_bright": {
+      "tone_db": [
+        -0.15,
+        0.0,
+        0.65
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-亮银：清亮、空气感。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_direct": {
+      "tone_db": [
+        0,
+        0,
+        0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线直通：透明，不处理。"
+    },
+    "headphone_graphene": {
+      "tone_db": [
+        0.05,
+        0.0,
+        0.35
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-石墨烯风格：干净、快速、高频略亮。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_hybrid": {
+      "tone_db": [
+        0.25,
+        0.22,
+        0.18
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-铜银混编：均衡、略圆润。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_occ": {
+      "tone_db": [
+        0.55,
+        0.32,
+        -0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-单晶铜：厚实、顺滑。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_ofc": {
+      "tone_db": [
+        0.45,
+        0.3,
+        -0.15
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-无氧铜：暖润、平衡。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_silk": {
+      "tone_db": [
+        0.05,
+        0.1,
+        -0.4
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-柔丝：顺滑，5 kHz 附近轻柔收敛。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_silver": {
+      "tone_db": [
+        -0.25,
+        0.05,
+        0.75
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-纯银：明亮、线条清晰。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_spc": {
+      "tone_db": [
+        0.05,
+        0.1,
+        0.45
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-镀银铜：清爽、略亮。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_vintage": {
+      "tone_db": [
+        0.65,
+        0.4,
+        -0.6
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-复古铜线：厚暖、高频柔化。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "headphone_warm": {
+      "tone_db": [
+        0.55,
+        0.3,
+        -0.25
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "耳机线-暖铜：暖厚、耐听。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_alloy": {
+      "tone_db": [
+        -0.1,
+        0.2,
+        0.6
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-金银合金：清亮而细腻。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_bright": {
+      "tone_db": [
+        -0.2,
+        0.0,
+        0.7
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-亮银：清亮、空气感。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_direct": {
+      "tone_db": [
+        0,
+        0,
+        0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线直通：透明，不处理。"
+    },
+    "interconnect_graphene": {
+      "tone_db": [
+        0.0,
+        0.0,
+        0.4
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-石墨烯风格：干净、快速、高频略亮。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_hybrid": {
+      "tone_db": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-铜银混编：均衡、略圆润。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_occ": {
+      "tone_db": [
+        0.5,
+        0.3,
+        -0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-单晶铜：厚实、顺滑。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_ofc": {
+      "tone_db": [
+        0.5,
+        0.3,
+        -0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-无氧铜：暖润、平衡。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_silk": {
+      "tone_db": [
+        0.0,
+        0.1,
+        -0.4
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-柔丝：顺滑，5 kHz 附近轻柔收敛。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_silver": {
+      "tone_db": [
+        -0.3,
+        0.0,
+        0.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-纯银：明亮、线条清晰。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_spc": {
+      "tone_db": [
+        0.0,
+        0.1,
+        0.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-镀银铜：清爽、略亮。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_vintage": {
+      "tone_db": [
+        0.7,
+        0.4,
+        -0.7
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-复古铜线：厚暖、高频柔化。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_warm": {
+      "tone_db": [
+        0.6,
+        0.3,
+        -0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-暖铜：暖厚、耐听。 这是线材风格化趣味预设，不是电气仿真或实测结论。"
+    },
+    "interconnect_xlr": {
+      "tone_db": [
+        0.1,
+        0.1,
+        0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "模拟线-镀银平衡线 XLR：清爽、宽度感略增；这是风格化趣味预设。"
+    },
+    "opamp_ad797": {
+      "tone_db": [
+        -0.1,
+        0.3,
+        0.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.05,
+      "h3_percent": 0.11,
+      "description": "AD797：清晰、有速度感。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "opamp_muses01": {
+      "tone_db": [
+        0.5,
+        0.5,
+        -0.4
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.16,
+      "h3_percent": 0.1,
+      "description": "MUSES01：温暖、润泽、略甜。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "opamp_muses02": {
+      "tone_db": [
+        0.6,
+        0.6,
+        -0.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.18,
+      "h3_percent": 0.11,
+      "description": "MUSES02：浓郁、平滑、人声感。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "opamp_ne5532": {
+      "tone_db": [
+        0.3,
+        0.2,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.1,
+      "h3_percent": 0.12,
+      "description": "NE5532：可靠、厚实，略带颗粒。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "opamp_opa1612": {
+      "tone_db": [
+        0.0,
+        0.1,
+        0.4
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.05,
+      "h3_percent": 0.08,
+      "description": "OPA1612：精密、清透。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "opamp_opa1622": {
+      "tone_db": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.06,
+      "h3_percent": 0.08,
+      "description": "OPA1622：均衡、低染色。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "opamp_opa2134": {
+      "tone_db": [
+        0.2,
+        0.3,
+        -0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.12,
+      "h3_percent": 0.1,
+      "description": "OPA2134：中频柔顺，高频温和。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "opamp_opa627": {
+      "tone_db": [
+        0.4,
+        0.4,
+        -0.1
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.14,
+      "h3_percent": 0.09,
+      "description": "OPA627：细致、圆润、密度好。",
+      "amp_class": "AB",
+      "amp_device": "opamp"
+    },
+    "source_cassette": {
+      "tone_db": [
+        0.7,
+        0.5,
+        -1.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.28,
+      "h3_percent": 0.22,
+      "description": "卡式磁带：中低频略厚，高频柔化，带一点磁带饱和。"
+    },
+    "source_cd": {
+      "tone_db": [
+        0.3,
+        -0.3,
+        0.4
+      ],
+      "extra_peaks": [
+        [
+          2000,
+          0.3,
+          1.2
+        ]
+      ],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "CD 数字转录：2 kHz 轻微提亮，轮廓清楚。"
+    },
+    "source_dat": {
+      "tone_db": [
+        0.1,
+        0.0,
+        0.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "DAT 数字录音：干净、轻微高频空气感。"
+    },
+    "source_digital": {
+      "tone_db": [
+        0,
+        0,
+        0
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "数字母带：透明起点，不做额外染色。"
+    },
+    "source_fm": {
+      "tone_db": [
+        0.4,
+        0.2,
+        -1.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.18,
+      "h3_percent": 0.1,
+      "description": "FM 广播：中低频饱满，高频收敛，轻微广播饱和。"
+    },
+    "source_gramophone": {
+      "tone_db": [
+        0.8,
+        1.2,
+        -3.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.45,
+      "h3_percent": 0.18,
+      "description": "留声机：中频突出，高频明显衰减，复古窄带感。"
+    },
+    "source_md": {
+      "tone_db": [
+        0.2,
+        0.2,
+        -0.3
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.05,
+      "h3_percent": 0.05,
+      "description": "MD：紧凑、略带复古数字味，轻微饱和。"
+    },
+    "source_reel": {
+      "tone_db": [
+        1.6,
+        0.4,
+        -1.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.25,
+      "h3_percent": 0.35,
+      "description": "开盘带：低频丰厚、高频收拢，带可调轻饱和。"
+    },
+    "source_sacd": {
+      "tone_db": [
+        0.1,
+        0.1,
+        0.5
+      ],
+      "extra_peaks": [],
+      "h2_percent": null,
+      "h3_percent": null,
+      "description": "SACD 转录：高频更开阔，带一点空气感。"
+    },
+    "source_vinyl": {
+      "tone_db": [
+        0.9,
+        0.6,
+        -2.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.4,
+      "h3_percent": 0.12,
+      "description": "黑胶数字转录：180 Hz 略厚，齿音柔化，带轻微不对称饱和；不是唱机直连 DAC。"
+    },
+    "tube_12au7": {
+      "tone_db": [
+        0.5,
+        0.8,
+        -0.6
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.85,
+      "h3_percent": 0.15,
+      "description": "12AU7：柔顺、低增益感。",
+      "amp_class": "AB",
+      "amp_device": "tube"
+    },
+    "tube_12ax7": {
+      "tone_db": [
+        0.7,
+        1.0,
+        -0.9
+      ],
+      "extra_peaks": [],
+      "h2_percent": 1.1,
+      "h3_percent": 0.18,
+      "description": "12AX7：中频浓郁，轻偶次。",
+      "amp_class": "A",
+      "amp_device": "tube"
+    },
+    "tube_2a3": {
+      "tone_db": [
+        0.7,
+        1.1,
+        -1.1
+      ],
+      "extra_peaks": [],
+      "h2_percent": 1.25,
+      "h3_percent": 0.18,
+      "description": "2A3：温暖通透，偶次丰富。",
+      "amp_class": "A",
+      "amp_device": "tube"
+    },
+    "tube_300b": {
+      "tone_db": [
+        0.6,
+        1.3,
+        -1.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": 1.5,
+      "h3_percent": 0.15,
+      "description": "300B：人声突出，润泽、顺滑。",
+      "amp_class": "A",
+      "amp_device": "tube"
+    },
+    "tube_6n3": {
+      "tone_db": [
+        0.6,
+        0.9,
+        -0.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.95,
+      "h3_percent": 0.16,
+      "description": "6N3：细腻、暖润。",
+      "amp_class": "A",
+      "amp_device": "tube"
+    },
+    "tube_6sn7": {
+      "tone_db": [
+        0.8,
+        0.9,
+        -0.8
+      ],
+      "extra_peaks": [],
+      "h2_percent": 1.0,
+      "h3_percent": 0.18,
+      "description": "6SN7：宽松、饱满、平滑。",
+      "amp_class": "A",
+      "amp_device": "tube"
+    },
+    "tube_el34": {
+      "tone_db": [
+        0.5,
+        0.9,
+        -0.6
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.75,
+      "h3_percent": 0.16,
+      "description": "EL34：中频浓郁，带丝绒感。",
+      "amp_class": "AB",
+      "amp_device": "tube"
+    },
+    "tube_el84": {
+      "tone_db": [
+        0.4,
+        0.7,
+        0.1
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.55,
+      "h3_percent": 0.2,
+      "description": "EL84：轻快、清甜，带一点弹性。",
+      "amp_class": "A",
+      "amp_device": "tube"
+    },
+    "tube_hybrid": {
+      "tone_db": [
+        0.5,
+        0.6,
+        0.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.5,
+      "h3_percent": 0.12,
+      "description": "胆石混合：电子管的圆润加晶体管的速度。",
+      "amp_class": "AB",
+      "amp_device": "hybrid"
+    },
+    "tube_kt88": {
+      "tone_db": [
+        0.7,
+        0.8,
+        -0.7
+      ],
+      "extra_peaks": [],
+      "h2_percent": 0.7,
+      "h3_percent": 0.13,
+      "description": "KT88：稳重、有力，不失柔和。",
+      "amp_class": "AB",
+      "amp_device": "tube"
+    },
+    "tube_single_ended": {
+      "tone_db": [
+        1.0,
+        1.1,
+        -1.2
+      ],
+      "extra_peaks": [],
+      "h2_percent": 1.2,
+      "h3_percent": 0.2,
+      "description": "单端电子管：中频丰满，偶次明显，高频柔和。",
+      "amp_class": "A",
+      "amp_device": "tube"
+    },
+    "tube_valve": {
+      "tone_db": [
+        0.9,
+        1.0,
+        -1.0
+      ],
+      "extra_peaks": [],
+      "h2_percent": 1.0,
+      "h3_percent": 0.18,
+      "description": "电子管：温暖中频，高频柔化，偶次明显。",
+      "amp_device": "tube"
+    }
+  }
+}

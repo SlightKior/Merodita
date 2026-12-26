@@ -267,7 +267,7 @@ class FolderBrowser(FramelessDialog):
         elif not count:
             hint = "没有匹配的歌曲。" if self.search.text() else ("此目录没有隐藏歌曲。" if hidden else "此目录暂无歌曲，可更新文件夹或添加歌曲。")
         else:
-            hint = f"共 {count} 首  ·  已选 {n} 首    Ctrl / Shift 可多选。隐藏与移除均不会删除文件或音乐库记录。"
+            hint = f"共 {count} 首，已选 {n} 首。Ctrl 或 Shift 可多选。隐藏与移除均不会删除文件或音乐库记录。"
         self.status.setText(hint)
 
     def _finish(self, action, tracks=None):

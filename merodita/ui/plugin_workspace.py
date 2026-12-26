@@ -30,6 +30,7 @@ from ..audio_fx import (
     AudioFxSettings,
 )
 from .theme import style_combo_popup
+from .device_page import DeviceSimulationPage
 
 
 def _repolish(widget: QWidget) -> None:
@@ -81,6 +82,7 @@ class PluginCard(QPushButton):
         title_label.setObjectName("PluginCardTitle")
         description_label = QLabel(description)
         description_label.setObjectName("PluginCardDescription")
+        description_label.setVisible(bool(description))
         self.status_label = QLabel("未启用")
         self.status_label.setObjectName("PluginCardStatus")
         for label in (title_label, description_label, self.status_label):
@@ -125,7 +127,7 @@ class CrossfeedPage(QFrame):
         title_column.setSpacing(3)
         title = QLabel("Crossfeed")
         title.setObjectName("PluginPageTitle")
-        subtitle = QLabel("交叉馈送 · 把左右声道适度混合，减轻耳机上的硬分离感。")
+        subtitle = QLabel("交叉馈送：把左右声道适度混合，减轻耳机上的硬分离感。")
         subtitle.setObjectName("PluginPageSubtitle")
         subtitle.setWordWrap(True)
         title_column.addWidget(title)
@@ -255,7 +257,7 @@ class CrossfeedPage(QFrame):
         self._applied_fx = fx
         preset = fx.crossfeed_preset if fx.crossfeed_preset in CROSSFEED_PRESET_LABELS else "off"
         active = preset != "off"
-        self.status_badge.setText(f"已启用 · {CROSSFEED_PRESET_LABELS.get(preset, '')}" if active else "未启用")
+        self.status_badge.setText(f"已启用：{CROSSFEED_PRESET_LABELS.get(preset, '')}" if active else "未启用")
         _set_active_style(self.status_badge, active)
         if self._dirty and not force:
             return
@@ -314,7 +316,7 @@ class CrossfeedPage(QFrame):
             hint = "手动参数可自由调整，适合细调混合程度、延迟和低通。"
         elif preset in CROSSFEED_PRESET_VALUES:
             level, delay, cutoff = CROSSFEED_PRESET_VALUES[preset]
-            hint = f"固定参数：{level:g} dB · {delay:g} ms · {cutoff:g} Hz"
+            hint = f"固定参数：{level:g} dB，{delay:g} ms，{cutoff:g} Hz"
         else:
             hint = ""
         self.preset_hint.setText(hint)
@@ -469,7 +471,7 @@ class ReverbPage(QFrame):
         active = preset != "off" and fx.reverb_mix > 1e-6
         if active:
             self.status_badge.setText(
-                f"已启用 · {REVERB_PRESET_LABELS.get(preset, '')} · {round(fx.reverb_mix * 100)}%"
+                f"已启用：{REVERB_PRESET_LABELS.get(preset, '')}，{round(fx.reverb_mix * 100)}%"
             )
         else:
             self.status_badge.setText("未启用")
@@ -620,7 +622,7 @@ class PluginWorkspace(QWidget):
     fx_apply_requested = Signal(str, object)
     return_requested = Signal()
 
-    def __init__(self, fx: AudioFxSettings, parent=None) -> None:
+    def __init__(self, fx: AudioFxSettings, device_state_path=None, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("PluginWorkspace")
 
@@ -663,7 +665,7 @@ class PluginWorkspace(QWidget):
         definitions = (
             ("⇄", "Crossfeed", "交叉馈送"),
             ("≈", "场景混响", "空间与场景尾音"),
-            ("◈", "器材模拟", "解码器 · 耳放 · 音箱"),
+            ("◈", "器材模拟", ""),
             ("♫", "环境声", "环境底声与氛围"),
         )
         self._cards: list[PluginCard] = []
@@ -675,7 +677,7 @@ class PluginWorkspace(QWidget):
             rail_layout.addWidget(card)
             self._cards.append(card)
         rail_layout.addStretch(1)
-        rail_note = QLabel("应用前不会改变正在播放的音频。\\n器材模拟只提供风格化风味，不是实物复刻。")
+        rail_note = QLabel("应用前不会改变正在播放的音频。\n器材模拟只提供风格化风味，不是实物复刻。")
         rail_note.setObjectName("PluginRailNote")
         rail_note.setWordWrap(True)
         rail_layout.addWidget(rail_note)
@@ -685,17 +687,13 @@ class PluginWorkspace(QWidget):
         self._detail.setObjectName("PluginPages")
         self.crossfeed_page = CrossfeedPage()
         self.reverb_page = ReverbPage()
-        self.equipment_page = ComingSoonPage(
-            "◈",
-            "器材模拟",
-            "解码器、耳放和音箱的个性风味。",
-            "后续版本会加入可调的器材风味：滤波、动态、饱和与空间风格。它会提供风格化的听感选择，而不是 1:1 复刻真实硬件。",
-        )
+        self.equipment_page = DeviceSimulationPage(device_state_path)
+        self.device_page = self.equipment_page
         self.environment_page = ComingSoonPage(
             "♫",
             "环境声",
             "环境底声与氛围。",
-            "后续版本会加入环境底声、空气感与氛围层。当前先把 Crossfeed 和场景混响安顿好。",
+            "后续版本会加入环境底声、空气感与氛围层。当前先提供 Crossfeed、场景混响与器材模拟。",
         )
         self.pages = [
             self.crossfeed_page,
@@ -711,6 +709,7 @@ class PluginWorkspace(QWidget):
         self.reverb_page.apply_requested.connect(
             lambda payload: self.fx_apply_requested.emit("reverb", payload)
         )
+        self.device_page.state_changed.connect(self._refresh_device_card)
         self._group.idClicked.connect(self.select_plugin)
         body.addWidget(self._detail, 1)
         root.addLayout(body, 1)
@@ -723,19 +722,25 @@ class PluginWorkspace(QWidget):
         self.reverb_page.load_fx(fx)
         preset = fx.crossfeed_preset
         self._cards[0].set_status(
-            "已启用 · " + CROSSFEED_PRESET_LABELS.get(preset, "") if preset != "off" else "未启用",
+            "已启用：" + CROSSFEED_PRESET_LABELS.get(preset, "") if preset != "off" else "未启用",
             preset != "off",
         )
         if fx.reverb_enabled:
             label = REVERB_PRESET_LABELS.get(fx.reverb_preset, "")
             self._cards[1].set_status(
-                f"已启用 · {label} · {round(fx.reverb_mix * 100)}%",
+                f"已启用：{label}，{round(fx.reverb_mix * 100)}%",
                 True,
             )
         else:
             self._cards[1].set_status("未启用", False)
-        self._cards[2].set_status("即将推出", False)
+        self._refresh_device_card()
         self._cards[3].set_status("即将推出", False)
+
+    def _refresh_device_card(self) -> None:
+        if not hasattr(self, "device_page"):
+            return
+        status, active = self.device_page.card_status()
+        self._cards[2].set_status(status, active)
 
     def select_plugin(self, index: int) -> None:
         index = max(0, min(len(self._cards) - 1, int(index)))

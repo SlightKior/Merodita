@@ -261,6 +261,7 @@ class AppPaths:
         self.root = Path(root).expanduser().resolve() if root else default_data_root()
         self.db_path = self.root / "merodita.db"
         self.settings_path = self.root / "settings.ini"
+        self.device_state_path = self.root / "device_chain.json"
         self.curves_dir = self.root / "curves"
         self.photos_dir = self.root / "photos"
         self.covers_dir = self.root / "covers"

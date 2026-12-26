@@ -62,6 +62,7 @@ from ..audio_fx import (
 )
 from ..db import Repository
 from ..default_cover import ensure_default_cover, set_default_cover
+from ..device_catalog import DEVICE_SLOTS, SLOT_LABELS as DEVICE_SLOTS_LABELS
 from ..library import LibraryService
 from ..curves import CurveData, load_curve_file
 from ..models import Headphone, Playlist, Scene, SegmentDraft, Track
@@ -312,8 +313,11 @@ class MainWindow(QMainWindow):
         body_layout.addWidget(self.sidebar_holder, 0)
         self.player_page = body
         self.content_stack.addWidget(self.player_page)
-        self.plugin_workspace = PluginWorkspace(self._audio_fx)
+        self.plugin_workspace = PluginWorkspace(self._audio_fx, self.paths.device_state_path)
         self.plugin_workspace.fx_apply_requested.connect(self._apply_plugin_fields)
+        self.plugin_workspace.device_page.apply_requested.connect(self._on_device_chain_applied)
+        self.plugin_workspace.device_page.compare_changed.connect(self._on_device_compare_changed)
+        self.plugin_workspace.device_page.state_changed.connect(self._update_plugin_button)
         self.plugin_workspace.return_requested.connect(
             lambda: self.top_plugins_button.setChecked(False)
         )
@@ -1041,10 +1045,10 @@ class MainWindow(QMainWindow):
             self.playlist_combo.addItem(playlist.name, playlist.id)
         for root in self._folders.roots():
             path = Path(root)
-            self.playlist_combo.addItem("文件夹 · " + (path.name or root), "folder:" + root)
+            self.playlist_combo.addItem("文件夹：" + (path.name or root), "folder:" + root)
             self.playlist_combo.setItemData(self.playlist_combo.count()-1, root, Qt.ToolTipRole)
         if self._folder_root and self._folder_subdir:
-            self.playlist_combo.addItem("子目录 · " + Path(self._folder_subdir).name, "subdir")
+            self.playlist_combo.addItem("子目录：" + Path(self._folder_subdir).name, "subdir")
         if self._folder_root:
             index = self.playlist_combo.findData("subdir" if self._folder_subdir else "folder:" + self._folder_root)
         elif self._favorites_only:
@@ -1847,10 +1851,14 @@ class MainWindow(QMainWindow):
         if self._audio_fx.reverb_enabled:
             label = REVERB_PRESET_LABELS.get(self._audio_fx.reverb_preset, "")
             parts.append(
-                f"场景混响：{label} · {round(self._audio_fx.reverb_mix * 100)}%"
+                f"场景混响：{label}，{round(self._audio_fx.reverb_mix * 100)}%"
             )
-        status = " · ".join(parts) if parts else "当前未启用"
-        self.top_plugins_button.setToolTip(f"打开插件界面 · {status}")
+        if hasattr(self, "plugin_workspace"):
+            device_status, device_active = self.plugin_workspace.device_page.card_status()
+            if device_active:
+                parts.append(f"器材模拟：{device_status}")
+        status = "；".join(parts) if parts else "当前未启用"
+        self.top_plugins_button.setToolTip(f"打开插件界面：{status}")
 
     def _set_plugin_mode(self, enabled: bool) -> None:
         if not hasattr(self, "content_stack") or not hasattr(self, "plugin_workspace"):
@@ -1868,9 +1876,11 @@ class MainWindow(QMainWindow):
             self.sidebar_toggle_button,
         ):
             widget.setVisible(not enabled)
+        if not enabled:
+            self.plugin_workspace.device_page.stop_compare(emit=True)
         if enabled:
             self.plugin_workspace.set_audio_fx(self._audio_fx)
-            self._set_status("插件：Crossfeed、场景混响；器材模拟与环境声即将推出")
+            self._set_status("插件：Crossfeed、场景混响、器材模拟；环境声即将推出")
 
     def _apply_audio_fx(self, fx: AudioFxSettings) -> None:
         self._audio_fx = fx
@@ -1931,6 +1941,34 @@ class MainWindow(QMainWindow):
         self._remember_presets(old, new)
         self._apply_audio_fx(new)
         self._set_status(status)
+
+    def _on_device_chain_applied(self, _chain=None) -> None:
+        self._update_plugin_button()
+        self._set_status("器材模拟已应用")
+        if self._current_track is not None and self._scene is not None:
+            self._request_render()
+
+    def _on_device_compare_changed(self, mode: str, slot: object) -> None:
+        page = self.plugin_workspace.device_page
+        if mode == "chain":
+            self._set_status("器材模拟：整链直通对比（临时，不保存）")
+        elif mode == "stage" and slot in DEVICE_SLOTS:
+            self._set_status(
+                f"器材模拟：只对比当前段「{DEVICE_SLOTS_LABELS[slot]}」（临时，不保存）"
+            )
+        elif mode == "off":
+            self._set_status("器材模拟：已退出直通对比")
+        self._update_plugin_button()
+        page.set_sample_rate(self._render_sample_rate())
+        if self._current_track is not None and self._scene is not None:
+            self._request_render()
+
+    def _device_chain_for_render(self):
+        if not hasattr(self, "plugin_workspace"):
+            return None
+        page = self.plugin_workspace.device_page
+        page.set_sample_rate(self._render_sample_rate())
+        return page.effective_chain_for_render()
 
     def _apply_channel_settings(self, balance: float, left_db: float, right_db: float) -> None:
         from dataclasses import replace
@@ -2440,6 +2478,7 @@ class MainWindow(QMainWindow):
             crossfade_ms=self._crossfade_ms,
             manual_eq=self._manual_eq,
             audio_fx=self._audio_fx,
+            device_chain=self._device_chain_for_render(),
             should_cancel=lambda: self._latest_job_id != job_id,
         )
         key = render_request_key(request)
@@ -2516,6 +2555,7 @@ class MainWindow(QMainWindow):
             crossfade_ms=scene.crossfade_ms,
             manual_eq=self._manual_eq,
             audio_fx=self._audio_fx,
+            device_chain=self._device_chain_for_render(),
         )
 
     def _prefetch_candidates(self) -> list[Track]:
@@ -2592,13 +2632,14 @@ class MainWindow(QMainWindow):
         if self._current_track is None or result.track_id != self._current_track.id:
             return
         logger.info(
-            "音频准备完成 track=%s job=%s frames=%s rate=%s bypass=%s "
+            "音频准备完成 track=%s job=%s frames=%s rate=%s bypass=%s device=%s "
             "dry_lufs=%s eq_gain_db=%.2f matched=%s manual_interval=%s safety_db=%.2f",
             self._current_track.id,
             job_id,
             result.frames,
             result.sample_rate,
             result.bypass_all,
+            result.device_applied,
             result.reference_lufs,
             result.loudness_gain_db,
             result.loudness_matched,
@@ -2738,7 +2779,15 @@ class MainWindow(QMainWindow):
         has_device = self._device is not None
         self.play_button.setEnabled(ready and has_device)
         self.ab_button.setEnabled(
-            ready and self._current_result is not None and not self._current_result.bypass_all
+            ready
+            and self._current_result is not None
+            and bool(
+                getattr(
+                    self._current_result,
+                    "processed_changed",
+                    not self._current_result.bypass_all,
+                )
+            )
         )
         self.prev_button.setEnabled(bool(self._queue_ids) and has_track)
         self.next_button.setEnabled(bool(self._queue_ids) and has_track)

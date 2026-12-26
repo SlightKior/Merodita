@@ -1,0 +1,597 @@
+{
+  "version": 1,
+  "viewBox": [
+    0,
+    0,
+    192,
+    128
+  ],
+  "groups": {
+    "source": "音源",
+    "digital": "数字线",
+    "dac": "解码器",
+    "interconnect": "模拟线",
+    "amp": "耳放与放大结构",
+    "opamp": "运算放大器",
+    "tube": "电子管与混合放大",
+    "headphone": "耳机线"
+  },
+  "items": [
+    {
+      "id": "source_cd",
+      "group": "source",
+      "name": "CD",
+      "file": "source/cd.svg"
+    },
+    {
+      "id": "source_digital",
+      "group": "source",
+      "name": "数字母带",
+      "file": "source/digital.svg"
+    },
+    {
+      "id": "source_sacd",
+      "group": "source",
+      "name": "SACD",
+      "file": "source/sacd.svg"
+    },
+    {
+      "id": "source_vinyl",
+      "group": "source",
+      "name": "黑胶唱机",
+      "file": "source/vinyl.svg"
+    },
+    {
+      "id": "source_reel",
+      "group": "source",
+      "name": "开盘带",
+      "file": "source/reel.svg"
+    },
+    {
+      "id": "source_cassette",
+      "group": "source",
+      "name": "卡式磁带",
+      "file": "source/cassette.svg"
+    },
+    {
+      "id": "source_dat",
+      "group": "source",
+      "name": "DAT",
+      "file": "source/dat.svg"
+    },
+    {
+      "id": "source_md",
+      "group": "source",
+      "name": "MD",
+      "file": "source/md.svg"
+    },
+    {
+      "id": "source_fm",
+      "group": "source",
+      "name": "FM 广播",
+      "file": "source/fm.svg"
+    },
+    {
+      "id": "source_gramophone",
+      "group": "source",
+      "name": "留声机",
+      "file": "source/gramophone.svg"
+    },
+    {
+      "id": "digital_usb",
+      "group": "digital",
+      "name": "USB",
+      "file": "digital/usb.svg"
+    },
+    {
+      "id": "digital_usb_silver",
+      "group": "digital",
+      "name": "USB 镀银",
+      "file": "digital/usb_silver.svg"
+    },
+    {
+      "id": "digital_optical",
+      "group": "digital",
+      "name": "光纤",
+      "file": "digital/optical.svg"
+    },
+    {
+      "id": "digital_coax",
+      "group": "digital",
+      "name": "同轴",
+      "file": "digital/coax.svg"
+    },
+    {
+      "id": "digital_aes",
+      "group": "digital",
+      "name": "AES/EBU",
+      "file": "digital/aes.svg"
+    },
+    {
+      "id": "digital_i2s",
+      "group": "digital",
+      "name": "I²S",
+      "file": "digital/i2s.svg"
+    },
+    {
+      "id": "interconnect_ofc",
+      "group": "interconnect",
+      "name": "无氧铜 OFC",
+      "file": "interconnect/ofc.svg"
+    },
+    {
+      "id": "interconnect_occ",
+      "group": "interconnect",
+      "name": "单晶铜 OCC",
+      "file": "interconnect/occ.svg"
+    },
+    {
+      "id": "interconnect_silver",
+      "group": "interconnect",
+      "name": "纯银",
+      "file": "interconnect/silver.svg"
+    },
+    {
+      "id": "interconnect_spc",
+      "group": "interconnect",
+      "name": "镀银铜",
+      "file": "interconnect/spc.svg"
+    },
+    {
+      "id": "interconnect_hybrid",
+      "group": "interconnect",
+      "name": "铜银混编",
+      "file": "interconnect/hybrid.svg"
+    },
+    {
+      "id": "interconnect_alloy",
+      "group": "interconnect",
+      "name": "金银合金",
+      "file": "interconnect/alloy.svg"
+    },
+    {
+      "id": "interconnect_graphene",
+      "group": "interconnect",
+      "name": "石墨烯风格",
+      "file": "interconnect/graphene.svg"
+    },
+    {
+      "id": "interconnect_vintage",
+      "group": "interconnect",
+      "name": "复古铜线",
+      "file": "interconnect/vintage.svg"
+    },
+    {
+      "id": "interconnect_silk",
+      "group": "interconnect",
+      "name": "柔丝",
+      "file": "interconnect/silk.svg"
+    },
+    {
+      "id": "interconnect_warm",
+      "group": "interconnect",
+      "name": "暖铜",
+      "file": "interconnect/warm.svg"
+    },
+    {
+      "id": "interconnect_bright",
+      "group": "interconnect",
+      "name": "亮银",
+      "file": "interconnect/bright.svg"
+    },
+    {
+      "id": "headphone_ofc",
+      "group": "headphone",
+      "name": "无氧铜 OFC",
+      "file": "headphone/ofc.svg"
+    },
+    {
+      "id": "headphone_occ",
+      "group": "headphone",
+      "name": "单晶铜 OCC",
+      "file": "headphone/occ.svg"
+    },
+    {
+      "id": "headphone_silver",
+      "group": "headphone",
+      "name": "纯银",
+      "file": "headphone/silver.svg"
+    },
+    {
+      "id": "headphone_spc",
+      "group": "headphone",
+      "name": "镀银铜",
+      "file": "headphone/spc.svg"
+    },
+    {
+      "id": "headphone_hybrid",
+      "group": "headphone",
+      "name": "铜银混编",
+      "file": "headphone/hybrid.svg"
+    },
+    {
+      "id": "headphone_alloy",
+      "group": "headphone",
+      "name": "金银合金",
+      "file": "headphone/alloy.svg"
+    },
+    {
+      "id": "headphone_graphene",
+      "group": "headphone",
+      "name": "石墨烯风格",
+      "file": "headphone/graphene.svg"
+    },
+    {
+      "id": "headphone_vintage",
+      "group": "headphone",
+      "name": "复古铜线",
+      "file": "headphone/vintage.svg"
+    },
+    {
+      "id": "headphone_silk",
+      "group": "headphone",
+      "name": "柔丝",
+      "file": "headphone/silk.svg"
+    },
+    {
+      "id": "headphone_warm",
+      "group": "headphone",
+      "name": "暖铜",
+      "file": "headphone/warm.svg"
+    },
+    {
+      "id": "headphone_bright",
+      "group": "headphone",
+      "name": "亮银",
+      "file": "headphone/bright.svg"
+    },
+    {
+      "id": "interconnect_xlr",
+      "group": "interconnect",
+      "name": "镀银平衡线 XLR",
+      "file": "interconnect/xlr.svg"
+    },
+    {
+      "id": "digital_direct",
+      "group": "digital",
+      "name": "直通",
+      "file": "digital/direct.svg"
+    },
+    {
+      "id": "interconnect_direct",
+      "group": "interconnect",
+      "name": "直通",
+      "file": "interconnect/direct.svg"
+    },
+    {
+      "id": "headphone_direct",
+      "group": "headphone",
+      "name": "直通",
+      "file": "headphone/direct.svg"
+    },
+    {
+      "id": "dac_reference",
+      "group": "dac",
+      "name": "Reference",
+      "file": "dac/reference.svg"
+    },
+    {
+      "id": "dac_cs43131",
+      "group": "dac",
+      "name": "CS43131",
+      "file": "dac/cs43131.svg"
+    },
+    {
+      "id": "dac_cs43198",
+      "group": "dac",
+      "name": "CS43198",
+      "file": "dac/cs43198.svg"
+    },
+    {
+      "id": "dac_cs4398",
+      "group": "dac",
+      "name": "CS4398",
+      "file": "dac/cs4398.svg"
+    },
+    {
+      "id": "dac_es9038pro",
+      "group": "dac",
+      "name": "ES9038PRO",
+      "file": "dac/es9038pro.svg"
+    },
+    {
+      "id": "dac_es9039pro",
+      "group": "dac",
+      "name": "ES9039PRO",
+      "file": "dac/es9039pro.svg"
+    },
+    {
+      "id": "dac_es9219",
+      "group": "dac",
+      "name": "ES9219",
+      "file": "dac/es9219.svg"
+    },
+    {
+      "id": "dac_ak4493s",
+      "group": "dac",
+      "name": "AK4493S",
+      "file": "dac/ak4493s.svg"
+    },
+    {
+      "id": "dac_ak4497",
+      "group": "dac",
+      "name": "AK4497",
+      "file": "dac/ak4497.svg"
+    },
+    {
+      "id": "dac_ak4499ex",
+      "group": "dac",
+      "name": "AK4499EX",
+      "file": "dac/ak4499ex.svg"
+    },
+    {
+      "id": "dac_pcm1794a",
+      "group": "dac",
+      "name": "PCM1794A",
+      "file": "dac/pcm1794a.svg"
+    },
+    {
+      "id": "dac_pcm1704",
+      "group": "dac",
+      "name": "PCM1704",
+      "file": "dac/pcm1704.svg"
+    },
+    {
+      "id": "dac_tda1541a",
+      "group": "dac",
+      "name": "TDA1541A",
+      "file": "dac/tda1541a.svg"
+    },
+    {
+      "id": "dac_tda1543",
+      "group": "dac",
+      "name": "TDA1543",
+      "file": "dac/tda1543.svg"
+    },
+    {
+      "id": "dac_r2r_nos",
+      "group": "dac",
+      "name": "R-2R NOS",
+      "file": "dac/r2r_nos.svg"
+    },
+    {
+      "id": "dac_r2r_os",
+      "group": "dac",
+      "name": "R-2R OS",
+      "file": "dac/r2r_os.svg"
+    },
+    {
+      "id": "dac_fpga",
+      "group": "dac",
+      "name": "FPGA",
+      "file": "dac/fpga.svg"
+    },
+    {
+      "id": "dac_delta_sigma",
+      "group": "dac",
+      "name": "Delta Sigma",
+      "file": "dac/delta_sigma.svg"
+    },
+    {
+      "id": "dac_tda1541",
+      "group": "dac",
+      "name": "TDA1541",
+      "file": "dac/tda1541.svg"
+    },
+    {
+      "id": "amp_class_a",
+      "group": "amp",
+      "name": "A 类",
+      "file": "amp/class_a.svg"
+    },
+    {
+      "id": "amp_class_ab",
+      "group": "amp",
+      "name": "AB 类",
+      "file": "amp/class_ab.svg"
+    },
+    {
+      "id": "amp_class_b",
+      "group": "amp",
+      "name": "B 类",
+      "file": "amp/class_b.svg"
+    },
+    {
+      "id": "amp_class_d",
+      "group": "amp",
+      "name": "D 类",
+      "file": "amp/class_d.svg"
+    },
+    {
+      "id": "amp_class_gh",
+      "group": "amp",
+      "name": "G/H 类",
+      "file": "amp/class_gh.svg"
+    },
+    {
+      "id": "amp_bjt",
+      "group": "amp",
+      "name": "分立 BJT",
+      "file": "amp/bjt.svg"
+    },
+    {
+      "id": "amp_mosfet",
+      "group": "amp",
+      "name": "MOSFET",
+      "file": "amp/mosfet.svg"
+    },
+    {
+      "id": "amp_jfet",
+      "group": "amp",
+      "name": "JFET",
+      "file": "amp/jfet.svg"
+    },
+    {
+      "id": "amp_opamp",
+      "group": "amp",
+      "name": "运放",
+      "file": "amp/opamp.svg"
+    },
+    {
+      "id": "amp_discrete",
+      "group": "amp",
+      "name": "分立耳放",
+      "file": "amp/discrete.svg"
+    },
+    {
+      "id": "amp_reference",
+      "group": "amp",
+      "name": "透明参考",
+      "file": "amp/reference.svg"
+    },
+    {
+      "id": "amp_a_discrete",
+      "group": "amp",
+      "name": "A 类分立",
+      "file": "amp/a_discrete.svg"
+    },
+    {
+      "id": "amp_ab_opamp",
+      "group": "amp",
+      "name": "AB 类运放",
+      "file": "amp/ab_opamp.svg"
+    },
+    {
+      "id": "amp_b_discrete",
+      "group": "amp",
+      "name": "B 类分立",
+      "file": "amp/b_discrete.svg"
+    },
+    {
+      "id": "amp_mosfet_a",
+      "group": "amp",
+      "name": "MOSFET 甲类",
+      "file": "amp/mosfet_a.svg"
+    },
+    {
+      "id": "opamp_ne5532",
+      "group": "opamp",
+      "name": "NE5532",
+      "file": "opamp/ne5532.svg"
+    },
+    {
+      "id": "opamp_opa2134",
+      "group": "opamp",
+      "name": "OPA2134",
+      "file": "opamp/opa2134.svg"
+    },
+    {
+      "id": "opamp_opa1612",
+      "group": "opamp",
+      "name": "OPA1612",
+      "file": "opamp/opa1612.svg"
+    },
+    {
+      "id": "opamp_opa1622",
+      "group": "opamp",
+      "name": "OPA1622",
+      "file": "opamp/opa1622.svg"
+    },
+    {
+      "id": "opamp_opa627",
+      "group": "opamp",
+      "name": "OPA627",
+      "file": "opamp/opa627.svg"
+    },
+    {
+      "id": "opamp_ad797",
+      "group": "opamp",
+      "name": "AD797",
+      "file": "opamp/ad797.svg"
+    },
+    {
+      "id": "opamp_muses01",
+      "group": "opamp",
+      "name": "MUSES01",
+      "file": "opamp/muses01.svg"
+    },
+    {
+      "id": "opamp_muses02",
+      "group": "opamp",
+      "name": "MUSES02",
+      "file": "opamp/muses02.svg"
+    },
+    {
+      "id": "tube_12ax7",
+      "group": "tube",
+      "name": "12AX7",
+      "file": "tube/12ax7.svg"
+    },
+    {
+      "id": "tube_12au7",
+      "group": "tube",
+      "name": "12AU7",
+      "file": "tube/12au7.svg"
+    },
+    {
+      "id": "tube_6n3",
+      "group": "tube",
+      "name": "6N3",
+      "file": "tube/6n3.svg"
+    },
+    {
+      "id": "tube_6sn7",
+      "group": "tube",
+      "name": "6SN7",
+      "file": "tube/6sn7.svg"
+    },
+    {
+      "id": "tube_el84",
+      "group": "tube",
+      "name": "EL84",
+      "file": "tube/el84.svg"
+    },
+    {
+      "id": "tube_el34",
+      "group": "tube",
+      "name": "EL34",
+      "file": "tube/el34.svg"
+    },
+    {
+      "id": "tube_kt88",
+      "group": "tube",
+      "name": "KT88",
+      "file": "tube/kt88.svg"
+    },
+    {
+      "id": "tube_300b",
+      "group": "tube",
+      "name": "300B",
+      "file": "tube/300b.svg"
+    },
+    {
+      "id": "tube_2a3",
+      "group": "tube",
+      "name": "2A3",
+      "file": "tube/2a3.svg"
+    },
+    {
+      "id": "tube_valve",
+      "group": "tube",
+      "name": "电子管",
+      "file": "tube/valve.svg"
+    },
+    {
+      "id": "tube_hybrid",
+      "group": "tube",
+      "name": "胆石混合",
+      "file": "tube/hybrid.svg"
+    },
+    {
+      "id": "tube_single_ended",
+      "group": "tube",
+      "name": "电子管单端",
+      "file": "tube/single_ended.svg"
+    }
+  ]
+}

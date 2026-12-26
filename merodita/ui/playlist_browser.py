@@ -153,7 +153,7 @@ class _Songs(QWidget):
         self.table.setVisible(bool(rows))
         self.empty.setVisible(not rows)
         self.empty.setText("没有匹配的曲目" if self.model.source else self.hint)
-        self.total = f"{len(rows)} 首  ·  {_duration(sum(t.duration_ms for t in rows))}"
+        self.total = f"{len(rows)} 首，{_duration(sum(t.duration_ms for t in rows))}"
         self._selection()
 
     def selected_ids(self):
