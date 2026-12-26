@@ -13,9 +13,13 @@ DEFAULT_FONT_SIZE = 13
 MIN_FONT_SIZE = 9
 MAX_FONT_SIZE = 16
 
-DEFAULT_THEME = "blue"
+DEFAULT_THEME = "mist_blue"
 THEME_OPTIONS = [
-    ("blue", "海蓝（默认）"),
+    ("mist_blue", "雾蓝（默认）"),
+    ("mist_rose", "柔霞"),
+    ("mist_navy", "暗蓝"),
+    ("mist_violet", "暗紫"),
+    ("blue", "海蓝（经典）"),
     ("red", "酒红"),
     ("orange", "暖橙"),
     ("yellow", "奶油黄"),
@@ -67,6 +71,10 @@ _BLUE_PALETTE = {
 }
 
 _THEME_BASES = {
+    "mist_blue": ("#E8F0F8", "#CEE5F7", "#DAD8F4", "#205DBC"),
+    "mist_rose": ("#F6EDEA", "#F0CCD5", "#E1D4ED", "#983856"),
+    "mist_navy": ("#172235", "#283F59", "#343A55", "#A2CBF4"),
+    "mist_violet": ("#262236", "#413651", "#343650", "#D5BAEE"),
     "blue": ("#1A3550", "#2D5A7C", "#3A6BAA", "#7C9CC0"),
     "red": ("#4D161E", "#7D2935", "#A83E4C", "#CF828C"),
     "orange": ("#542412", "#8C4121", "#BD5F33", "#DFA07C"),
@@ -91,8 +99,42 @@ def _mix(first: str, second: str, amount: float) -> str:
     return "#%02X%02X%02X" % values
 
 
+def _mist_palette(name: str) -> dict[str, str]:
+    base, glow, shade, accent = _THEME_BASES[name]
+    if name in {"mist_navy", "mist_violet"}:
+        text = "#E9EFF9" if name == "mist_navy" else "#F3ECF8"
+        muted = _mix(text, base, 0.24)
+        return dict(
+            _BLUE_PALETTE, mist=name, ink=base, topbar=base, sidebar=base, footer=base,
+            paper=base, panel=_mix(base, glow, 0.45), card="#EAEDF2F7", sidebar_alt=glow,
+            text=text, text_strong=text, text_muted=muted, border=_mix(base, text, 0.18),
+            border_light=shade, accent=accent, accent_hover=_mix(accent, text, 0.25),
+            accent_text=base, teal=accent, wave="#85CABB" if name == "mist_navy" else "#A6C4EF",
+            disabled_text="#A4ABB9", disabled_bg=base, disabled_border=glow,
+            light_accent="#EDF1F7", current_track=accent, transport=text,
+            effect_on="#365D90", effect_text="#F0F6FF", row_hover=glow,
+        )
+    text = "#1C2B40" if name == "mist_blue" else "#332739"
+    muted = _mix(text, base, 0.28)
+    return dict(
+        _BLUE_PALETTE, mist=name, ink="#F6F9FC", topbar=base, sidebar=base, footer=base,
+        paper=base, panel="#EFF9FDFF", card="#D9FFFFFF", sidebar_alt=glow,
+        text=text, text_strong=text, text_muted=muted, text_dark=text,
+        text_dark_muted=muted, border=_mix(base, text, 0.13), border_light=shade,
+        accent=accent, accent_hover=_mix(accent, text, 0.25), accent_text="#FFFFFF",
+        teal=accent, wave="#08766F" if name == "mist_blue" else "#585599",
+        disabled_text="#717987", disabled_bg="#EDF1F5", disabled_border="#DFE6EF",
+        danger="#A13350", danger_bg="#FBE8ED", danger_border="#E9BDCA",
+        danger_text="#942E45", warning="#914600", light_accent="#FBFCFF",
+        menu_separator=shade, row_hover=glow, segment_neutral="#718295",
+        transport=text, current_track=accent, effect_on="#2765B7", effect_text="#FFFFFF",
+    )
+
+
 def _theme_palette(name: str) -> dict[str, str]:
     name = name if name in _THEME_BASES else DEFAULT_THEME
+    if name.startswith("mist_"):
+        return _mist_palette(name)
     if name == "blue":
         return dict(_BLUE_PALETTE)
     dark, mid, strong, accent = _THEME_BASES[name]
@@ -141,6 +183,8 @@ def _theme_palette(name: str) -> dict[str, str]:
 
 
 def _segment_colors(name: str) -> list[str]:
+    if name.startswith("mist_"):
+        return ["#5794EC", "#54BBAD", "#A388E0", "#E39C78", "#DC87A7", "#83A7BC"]
     if name == "blue":
         return [
             "#7C9CC0",
@@ -178,18 +222,26 @@ def theme_label(name: str) -> str:
 COLORS = _theme_palette(DEFAULT_THEME)
 SEGMENT_COLORS = _segment_colors(DEFAULT_THEME)
 
+
+def is_light_theme() -> bool:
+    return QColor(COLORS["topbar"]).lightnessF() > 0.5
+
 def combo_popup_style() -> str:
+    dark = bool(COLORS.get("mist")) and not is_light_theme()
+    surface = COLORS["panel"] if dark else COLORS["paper_light"]
+    text = COLORS["text"] if dark else COLORS["text_dark"]
+    hover = COLORS["sidebar_alt"] if dark else COLORS["light_accent"]
     return f"""
 QListView {{
-    background-color: {COLORS['paper_light']};
-    color: {COLORS['text_dark']};
+    background-color: {surface};
+    color: {text};
     border: 1px solid {COLORS['accent']};
     outline: 0;
     padding: 4px;
 }}
 QListView::item {{
-    color: {COLORS['text_dark']};
-    background-color: {COLORS['paper_light']};
+    color: {text};
+    background-color: {surface};
     padding: 7px 9px;
 }}
 QListView::item:selected {{
@@ -197,8 +249,8 @@ QListView::item:selected {{
     color: {COLORS['accent_text']};
 }}
 QListView::item:hover {{
-    background-color: {COLORS['light_accent']};
-    color: {COLORS['text_dark']};
+    background-color: {hover};
+    color: {text};
 }}
 """
 
@@ -221,7 +273,9 @@ def load_ui_font(settings_path: Path | str) -> tuple[str, int]:
 
 def load_ui_theme(settings_path: Path | str) -> str:
     settings = QSettings(str(settings_path), QSettings.IniFormat)
-    theme = str(settings.value("ui/theme", DEFAULT_THEME) or DEFAULT_THEME)
+    # 2.x installations could have saved other preferences but never selected a theme.
+    fallback = "blue" if settings.allKeys() else DEFAULT_THEME
+    theme = str(settings.value("ui/theme", fallback) or DEFAULT_THEME)
     return theme if theme in _THEME_BASES else DEFAULT_THEME
 
 
@@ -258,6 +312,98 @@ _STYLE_TOKENS = {
 }
 
 
+_MIST_COMMON = """
+QWidget#PlayerSurface {
+    background: qlineargradient(x1:0,y1:0,x2:1,y2:0.85,
+        stop:0 @base, stop:0.32 @glow, stop:0.64 @base, stop:1 @shade);
+}
+QWidget#Stage, QWidget#TopBar, QWidget#SidebarHolder { background: transparent; border: none; }
+QWidget#LibrarySidebar, QWidget#Sidebar, QWidget#Footer { border-radius: 19px; margin: 5px; }
+QLabel#Brand { font-family: "Segoe UI"; font-size: 23px; }
+QLabel#BrandSub { font-size: 13px; letter-spacing: 0px; color: @muted; }
+QWidget#Stage QLabel#Overline { color: @ink; font-size: 14px; font-weight: 600; }
+QWidget#Stage QLabel#StageHint { color: @accent; }
+QWidget#Stage QWidget#AlbumTile QLabel#CardTitle { font-size: 21px; }
+QWidget#Stage QLabel#CardSub, QWidget#Sidebar QLabel#SideMuted { color: @muted; }
+QWidget#TopBar QPushButton#TopBarButton, QWidget#TopBar QPushButton#SidebarToggle,
+QWidget#TopBar QPushButton#AccentButton, QWidget#Sidebar QPushButton#CurveLink {
+    background: transparent; border: none; color: @ink; font-weight: 600;
+}
+QWidget#Sidebar QPushButton#CurveLink, QWidget#TopBar QPushButton#TopBarButton:hover,
+QWidget#TopBar QPushButton#AccentButton:hover, QWidget#TopBar QPushButton#SidebarToggle:hover { color: @accent; }
+QWidget#Sidebar QPushButton#CurveLink:disabled { color: @muted; }
+QWidget#Sidebar QLabel#SideTitle, QWidget#LibrarySidebar QLabel#SideTitle { font-size: 17px; }
+QPushButton#TransportButton { border: none; background: transparent; }
+QPushButton#StageLink:hover, QTabBar::tab:hover { color: @accent; }
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: @muted; }
+QSlider::handle:horizontal { background: @accent; }
+QWidget#TopBar QPushButton#WindowCloseButton:hover { color: white; background: #AB475C; }
+"""
+
+_MIST_DARK = """
+QWidget#LibrarySidebar, QWidget#Sidebar, QWidget#Footer {
+    background: rgba(16,20,34,100); border: 1px solid rgba(230,238,255,26);
+}
+QPushButton, QPushButton#GhostButton, QPushButton#ABButton,
+QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit {
+    background: rgba(222,230,255,23); border: 1px solid rgba(222,230,255,22);
+    color: @ink; border-radius: 10px; selection-color: @base;
+}
+QPushButton:hover, QPushButton#TransportButton:hover, QPushButton#GhostButton:hover,
+QPushButton#ABButton:hover { background: rgba(223,230,255,46); border-color: transparent; }
+QPushButton:checked, QPushButton#ABButton:checked, QPushButton#GhostButton:checked,
+QPushButton#PlayButton, QPushButton#AccentButton { background: @accent; color: @base; border-color: transparent; }
+QPushButton#PlayButton:hover, QPushButton#AccentButton:hover { background: @ink; }
+QPushButton:disabled, QPushButton#GhostButton:disabled, QPushButton#AccentButton:disabled {
+    background: rgba(210,220,240,10); color: #99A2B8; border-color: transparent;
+}
+QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: @accent; }
+QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { background: @glow; }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { border-bottom-color: @ink; }
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { border-top-color: @ink; }
+QMenu, QMenu::item, QComboBox QAbstractItemView, QComboBox QAbstractItemView::item { background: @base; color: @ink; }
+QMenu::item:selected { background: @accent; color: @base; }
+QComboBox QAbstractItemView::item:selected { background: @accent; color: @base; }
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: rgba(207,217,246,76); }
+"""
+
+_MIST_LIGHT = """
+QWidget#LibrarySidebar, QWidget#Sidebar, QWidget#Footer {
+    background: rgba(255,255,255,135); border: 1px solid rgba(255,255,255,128);
+}
+QWidget#Stage QLabel#CardSub { color: #516075; }
+QPushButton, QPushButton#GhostButton, QPushButton#TopBarButton, QPushButton#SidebarToggle,
+QPushButton#ABButton, QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit {
+    background: rgba(255,255,255,166); border: 1px solid rgba(255,255,255,120);
+    color: @ink; border-radius: 10px; selection-color: white;
+}
+QPushButton#TransportButton { border: none; background: transparent; }
+QPushButton:hover, QPushButton#TransportButton:hover, QPushButton#GhostButton:hover,
+QPushButton#TopBarButton:hover, QPushButton#SidebarToggle:hover, QPushButton#ABButton:hover {
+    background: white; border-color: @glow;
+}
+QPushButton#StageLink:hover, QTabBar::tab:hover { color: @accent; }
+QPushButton#WindowMinButton, QPushButton#WindowMaxButton, QPushButton#WindowCloseButton,
+QCheckBox, QLabel#TimeLabel, QListWidget#LibraryGrid::item,
+QLabel#PanelPath, QLabel#CurveSourceLabel { color: @ink; }
+QPushButton:checked, QPushButton#ABButton:checked, QPushButton#GhostButton:checked,
+QPushButton#AccentButton, QPushButton#PlayButton, QMenu::item:selected {
+    background: @accent; color: white; border-color: @accent;
+}
+QPushButton#PlayButton:hover, QPushButton#AccentButton:hover { background: @ink; color: white; }
+QPushButton:disabled, QPushButton#GhostButton:disabled, QPushButton#AccentButton:disabled {
+    background: rgba(245,247,250,150); color: #697483; border-color: transparent;
+}
+QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: @accent; }
+QMenu, QComboBox QAbstractItemView, QComboBox QAbstractItemView::item { background: white; color: @ink; }
+QComboBox QAbstractItemView::item:selected { background: @accent; color: white; }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { border-bottom-color: @ink; }
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { border-top-color: @ink; }
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: rgba(63,78,104,76); }
+QSlider::handle:horizontal { background: @accent; }
+"""
+
+
 def build_style_sheet(
     font_family: str, font_size: int, theme: str = DEFAULT_THEME
 ) -> str:
@@ -268,6 +414,12 @@ def build_style_sheet(
     stylesheet = STYLE_SHEET
     for old, role in _STYLE_TOKENS.items():
         stylesheet = stylesheet.replace(old, palette[role])
+    if palette.get("mist"):
+        mist = _MIST_COMMON + (_MIST_DARK if QColor(palette["topbar"]).lightnessF() < 0.5 else _MIST_LIGHT)
+        for token, role in (("accent", "accent"), ("ink", "text"), ("glow", "sidebar_alt"),
+                            ("shade", "border_light"), ("base", "topbar"), ("muted", "text_muted")):
+            mist = mist.replace("@" + token, palette[role])
+        stylesheet += mist
     stylesheet = stylesheet.replace(
         'font-family: "Microsoft YaHei UI";',
         f'font-family: "{family}";',
@@ -303,7 +455,7 @@ def apply_ui_theme(
 
 
 def style_combo_popup(combo) -> None:
-    """强制下拉框和弹层使用浅底深字，避免 Windows 主题把文字画成浅色。"""
+    """同步输入框与弹层的底色和文字色，避免系统调色板覆盖应用配色。"""
     view = combo.view()
     if view is not None:
         view.setStyleSheet(combo_popup_style())
@@ -315,7 +467,10 @@ def style_combo_popup(combo) -> None:
                 (view.viewport(), COLORS["paper_light"]),
             ]
         )
+    dark = bool(COLORS.get("mist")) and not is_light_theme()
     for target, background in targets:
+        if dark:
+            background = COLORS["panel"]
         palette = target.palette()
         for role in (QPalette.Base, QPalette.Button, QPalette.Window, QPalette.AlternateBase):
             palette.setColor(role, QColor(background))
@@ -326,8 +481,10 @@ def style_combo_popup(combo) -> None:
             QPalette.BrightText,
             QPalette.HighlightedText,
         ):
-            palette.setColor(role, QColor(COLORS["text_dark"]))
+            palette.setColor(role, QColor(COLORS["text" if dark else "text_dark"]))
         palette.setColor(QPalette.Highlight, QColor(COLORS["accent"]))
+        if COLORS.get("mist"):
+            palette.setColor(QPalette.HighlightedText, QColor(COLORS["accent_text"]))
         target.setPalette(palette)
 
 

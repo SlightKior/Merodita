@@ -59,6 +59,41 @@ def test_theme_setting_loads_and_validates(tmp_path) -> None:
     assert load_ui_theme(settings_path) == DEFAULT_THEME
 
 
+def test_mist_themes_persist_and_preserve_classic_preferences(tmp_path) -> None:
+    path = tmp_path / "mist.ini"
+    assert load_ui_theme(path) == "mist_blue"
+    assert "#PlayerSurface" not in build_style_sheet(DEFAULT_FONT_FAMILY, 13, "blue")
+    settings = QSettings(str(path), QSettings.IniFormat)
+    settings.setValue("ui/font_size", 14)
+    settings.sync()
+    assert load_ui_theme(path) == "blue"
+    for name in ("mist_blue", "mist_rose", "mist_navy", "mist_violet"):
+        settings.setValue("ui/theme", name)
+        settings.sync()
+        assert load_ui_theme(path) == name
+        sheet = build_style_sheet(DEFAULT_FONT_FAMILY, 16, name)
+        assert "#PlayerSurface" in sheet and "@" not in sheet
+        assert _theme_palette(name)["mist"] == name
+
+
+def test_mist_text_contrast() -> None:
+    from PySide6.QtGui import QColor
+
+    def luminance(color):
+        rgb = QColor(color).getRgbF()[:3]
+        return sum(w * (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4)
+                   for c, w in zip(rgb, (.2126, .7152, .0722)))
+
+    for name, _ in THEME_OPTIONS:
+        if not name.startswith("mist_"):
+            continue
+        palette = _theme_palette(name)
+        for fg, bg in (("text", "topbar"), ("text", "sidebar_alt"), ("text_muted", "topbar"),
+                       ("accent_text", "accent"), ("effect_text", "effect_on")):
+            low, high = sorted((luminance(palette[fg]), luminance(palette[bg])))
+            assert (high + .05) / (low + .05) >= 4.5, (name, fg, bg)
+
+
 def test_wheel_setting_is_off_by_default(tmp_path) -> None:
     settings_path = tmp_path / "settings.ini"
     assert load_wheel_setting(settings_path) is False

@@ -264,6 +264,7 @@ class MainWindow(QMainWindow):
         self.resize(1440, 900)
 
         central = QWidget()
+        central.setObjectName("PlayerSurface")
         self.setCentralWidget(central)
         outer = QVBoxLayout(central)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -462,10 +463,13 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(22, 9, 10, 9)
         layout.setSpacing(10)
 
-        brand_box = QVBoxLayout()
+        brand_box = QHBoxLayout()
         brand_box.setContentsMargins(0, 0, 0, 0)
-        brand_box.setSpacing(-3)
-        brand = QLabel("MERODITA")
+        brand_box.setSpacing(10)
+        mark = QLabel()
+        mark.setPixmap(QApplication.windowIcon().pixmap(34, 34))
+        brand_box.addWidget(mark)
+        brand = QLabel("Merodita")
         brand.setObjectName("Brand")
         sub = QLabel("云试听")
         sub.setObjectName("BrandSub")
@@ -475,7 +479,7 @@ class MainWindow(QMainWindow):
         layout.addSpacing(10)
         layout.addStretch(1)
 
-        self.top_add_button = QPushButton("添加歌曲")
+        self.top_add_button = QPushButton("＋ 添加歌曲")
         self.top_add_button.setObjectName("AccentButton")
         self.top_add_button.setCursor(Qt.PointingHandCursor)
         self.top_add_button.clicked.connect(self._add_tracks)
@@ -491,13 +495,13 @@ class MainWindow(QMainWindow):
         self.top_reverb_button.setToolTip("点击圆点开启/关闭，点击文字打开空间混响设置")
         self.top_reverb_button.clicked.connect(self._open_reverb)
         self.top_reverb_button.dot_clicked.connect(self._toggle_reverb_dot)
-        layout.addWidget(self.top_reverb_button)
 
         self.top_crossfeed_button = EffectButton("Crossfeed")
         self.top_crossfeed_button.setToolTip("点击圆点开启/关闭，点击文字打开 Crossfeed 设置")
         self.top_crossfeed_button.clicked.connect(self._open_crossfeed)
         self.top_crossfeed_button.dot_clicked.connect(self._toggle_crossfeed_dot)
         layout.addWidget(self.top_crossfeed_button)
+        layout.addWidget(self.top_reverb_button)
         self._update_crossfeed_button()
 
         self.top_settings_button = QPushButton("设置")
@@ -542,12 +546,12 @@ class MainWindow(QMainWindow):
         stage = QWidget()
         stage.setObjectName("Stage")
         layout = QVBoxLayout(stage)
-        layout.setContentsMargins(38, 20, 38, 14)
+        layout.setContentsMargins(30, 20, 30, 14)
         layout.setSpacing(10)
 
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(28)
+        row.setSpacing(20)
 
         self.album_tile = MediaTile()
         self.source_tile = HeadphoneTile()
@@ -587,12 +591,10 @@ class MainWindow(QMainWindow):
         controls = QHBoxLayout()
         controls.setContentsMargins(0, 0, 0, 0)
         controls.setSpacing(10)
+        self._footer_controls = controls
 
         self.prev_button = QPushButton()
         self.prev_button.setObjectName("TransportButton")
-        self.prev_button.setIcon(
-            make_transport_icon("prev", COLORS["light_accent"])
-        )
         self.prev_button.setIconSize(QSize(20, 20))
         self.prev_button.setToolTip("上一首")
         self.prev_button.setAccessibleName("上一首")
@@ -602,9 +604,6 @@ class MainWindow(QMainWindow):
 
         self.play_button = QPushButton()
         self.play_button.setObjectName("PlayButton")
-        self.play_button.setIcon(
-            make_transport_icon("play", COLORS["accent_text"])
-        )
         self.play_button.setIconSize(QSize(22, 22))
         self.play_button.setToolTip("播放或暂停，也可以按空格键")
         self.play_button.setAccessibleName("播放或暂停")
@@ -614,9 +613,6 @@ class MainWindow(QMainWindow):
 
         self.next_button = QPushButton()
         self.next_button.setObjectName("TransportButton")
-        self.next_button.setIcon(
-            make_transport_icon("next", COLORS["light_accent"])
-        )
         self.next_button.setIconSize(QSize(20, 20))
         self.next_button.setToolTip("下一首")
         self.next_button.setAccessibleName("下一首")
@@ -652,8 +648,10 @@ class MainWindow(QMainWindow):
         self.volume_slider.setValue(self._volume)
         self.volume_slider.setFixedWidth(110)
         self.volume_slider.valueChanged.connect(self._on_volume_changed)
+        self.volume_slider.setAccessibleName("音量")
         controls.addWidget(self.volume_slider)
         layout.addLayout(controls)
+        self._refresh_transport_icons()
         return footer
 
     def _side_title(self, text: str) -> QLabel:
@@ -696,7 +694,10 @@ class MainWindow(QMainWindow):
         outer.addWidget(scroll)
         self.sidebar_scroll = scroll
 
-        layout.addWidget(self._side_title("耳机"))
+        headphone_header = QHBoxLayout()
+        headphone_header.addWidget(self._side_title("耳机"))
+        headphone_header.addStretch(1)
+        layout.addLayout(headphone_header)
         headphone_grid = QGridLayout()
         headphone_grid.setHorizontalSpacing(10)
         headphone_grid.setVerticalSpacing(8)
@@ -724,13 +725,22 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.rig_warning)
 
         self.view_curves_button = QPushButton("查看曲线")
-        self.view_curves_button.setObjectName("GhostButton")
+        self.view_curves_button.setObjectName("CurveLink")
         self.view_curves_button.setCursor(Qt.PointingHandCursor)
         self.view_curves_button.clicked.connect(self._view_curves)
-        layout.addWidget(self.view_curves_button)
+        headphone_header.addWidget(self.view_curves_button)
         layout.addWidget(self._divider())
 
-        layout.addWidget(self._side_title("时间段"))
+        interval_header = QHBoxLayout()
+        interval_header.addWidget(self._side_title("区间编辑"))
+        interval_header.addStretch(1)
+        for caption, action in (("撤销", self._undo_timeline), ("重做", self._redo_timeline)):
+            button = QPushButton(caption)
+            button.setObjectName("CurveLink")
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(action)
+            interval_header.addWidget(button)
+        layout.addLayout(interval_header)
         range_grid = QGridLayout()
         range_grid.setHorizontalSpacing(10)
         range_grid.setVerticalSpacing(8)
@@ -740,17 +750,18 @@ class MainWindow(QMainWindow):
         self.start_edit.setMaxLength(12)
         self.start_edit.returnPressed.connect(self._apply_time_range)
         range_grid.addWidget(self.start_edit, 0, 1)
-        range_grid.addWidget(self._side_field_label("结束"), 1, 0)
+        range_grid.addWidget(self._side_field_label("结束"), 0, 2)
         self.end_edit = QLineEdit()
         self.end_edit.setPlaceholderText("00:00.000")
         self.end_edit.setMaxLength(12)
         self.end_edit.returnPressed.connect(self._apply_time_range)
-        range_grid.addWidget(self.end_edit, 1, 1)
+        range_grid.addWidget(self.end_edit, 0, 3)
         range_grid.setColumnStretch(1, 1)
+        range_grid.setColumnStretch(3, 1)
         layout.addLayout(range_grid)
 
         self.apply_range_button = QPushButton("写入所选区间")
-        self.apply_range_button.setObjectName("GhostButton")
+        self.apply_range_button.setObjectName("AccentButton")
         self.apply_range_button.setCursor(Qt.PointingHandCursor)
         self.apply_range_button.clicked.connect(self._apply_time_range)
         layout.addWidget(self.apply_range_button)
@@ -771,7 +782,7 @@ class MainWindow(QMainWindow):
         )
         interval_loudness_row.addWidget(self.interval_loudness_spin, 1)
         layout.addLayout(interval_loudness_row)
-        self.apply_interval_loudness_button = QPushButton("写入区间响度")
+        self.apply_interval_loudness_button = QPushButton("写入响度")
         self.apply_interval_loudness_button.setObjectName("GhostButton")
         self.apply_interval_loudness_button.setCursor(Qt.PointingHandCursor)
         self.apply_interval_loudness_button.setToolTip(
@@ -780,11 +791,7 @@ class MainWindow(QMainWindow):
         self.apply_interval_loudness_button.clicked.connect(
             self._apply_range_loudness
         )
-        layout.addWidget(self.apply_interval_loudness_button)
-        interval_loudness_note = QLabel("0 dB 为自动等响。手动值在自动匹配之后叠加，其他区间不变。")
-        interval_loudness_note.setObjectName("SideMuted")
-        interval_loudness_note.setWordWrap(True)
-        layout.addWidget(interval_loudness_note)
+        interval_loudness_row.addWidget(self.apply_interval_loudness_button)
 
         split_row = QHBoxLayout()
         split_row.setSpacing(8)
@@ -796,9 +803,8 @@ class MainWindow(QMainWindow):
         self.delete_segment_button.setObjectName("DangerButton")
         self.delete_segment_button.setCursor(Qt.PointingHandCursor)
         self.delete_segment_button.clicked.connect(self._delete_selected_segment)
-        split_row.addWidget(self.split_button)
-        split_row.addWidget(self.delete_segment_button)
-        split_row.addStretch(1)
+        split_row.addWidget(self.split_button, 2)
+        split_row.addWidget(self.delete_segment_button, 1)
         layout.addLayout(split_row)
 
         self.whole_target_button = QPushButton("整首设为该目标")
@@ -1189,6 +1195,7 @@ class MainWindow(QMainWindow):
         self._updating_ui = True
         self.track_list.blockSignals(True)
         self.track_list.clear()
+        self.track_list.itemDelegate().thumbnails.reset(self._default_cover_path)
         current_id = self._current_track.id if self._current_track else None
         selected_row = -1
         display_tracks = self._display_tracks()
@@ -1203,7 +1210,8 @@ class MainWindow(QMainWindow):
             )
             item.setData(TRACK_FAVORITE_ROLE, bool(track.favorite))
             item.setData(TRACK_CURRENT_ROLE, track.id == current_id)
-            item.setData(TRACK_COVER_ROLE, self._track_cover_path(track))
+            # 可见行才在后台读取封面，避免筛选和排序时逐曲访问磁盘。
+            item.setData(TRACK_COVER_ROLE, str(track.cover.path) if track.cover else "")
             item.setText(f"{track.title} {track.artist}".strip())
             item.setSizeHint(QSize(0, self._track_row_height()))
             self.track_list.addItem(item)
@@ -2586,11 +2594,23 @@ class MainWindow(QMainWindow):
     # 页面状态
 
     def _refresh_transport_icons(self) -> None:
+        mist = bool(COLORS.get("mist"))
+        controls = self._footer_controls
+        time_index = 0 if mist else 3
+        if controls.indexOf(self.time_label) != time_index:
+            controls.removeWidget(self.time_label)
+            controls.insertWidget(time_index, self.time_label)
+        controls.setStretchFactor(self.time_label, 1 if mist else 0)
+        self.time_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.time_label.setMaximumWidth(180 if mist else 16777215)
+        self.status_label.setAlignment((Qt.AlignCenter if mist else Qt.AlignRight) | Qt.AlignVCenter)
+        self.timeline.setMinimumHeight(108 if mist else 122)
+        self.timeline.update()
         self.prev_button.setIcon(
-            make_transport_icon("prev", COLORS["light_accent"])
+            make_transport_icon("prev", COLORS.get("transport", COLORS["light_accent"]))
         )
         self.next_button.setIcon(
-            make_transport_icon("next", COLORS["light_accent"])
+            make_transport_icon("next", COLORS.get("transport", COLORS["light_accent"]))
         )
         self._update_play_button()
 
@@ -3182,6 +3202,7 @@ class MainWindow(QMainWindow):
         self._ui_font_size = size
         self.topbar.setFixedHeight(self._topbar_height())
         self._refresh_transport_icons()
+        self._update_stage()
         self._rebuild_track_list()
         set_wheel_changes_enabled(wheel_enabled)
         balance, left_trim, right_trim = dialog.channel_values()

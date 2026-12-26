@@ -2,16 +2,16 @@
 
 一个 Windows 本地桌面播放器，用源耳机和目标耳机的频响曲线做差分补偿，并通过时间轴把一首歌的不同时间段映射到不同的目标耳机或原声。
 
-![Merodita 云试听主界面](docs/preview.png)
+![Merodita 云试听 3.0 雾蓝主界面](docs/preview-3.0.png)
 
-> 截图使用仓库内的演示脚本生成。音频和专辑封面是合成素材；界面中的 Sennheiser HD 660S2 和 HD 490 Pro 为对应型号的实物照片，仅用于型号识别，版权归原权利人。
+> 截图为 Qt 主窗口使用演示数据渲染的效果，曲目、封面、波形及设备信息用于示意。Sennheiser HD 660S2 和 HD 490 Pro 的照片来自原版预览，仅用于型号识别，版权归原权利人。
 
 ## 下载
 
 Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Releases](https://github.com/SlightKior/Merodita/releases)：
 
-- `MeroditaSetup-2.16.0.exe`：安装版，当前用户安装，不需要管理员权限
-- `MeroditaPortable-2.16.0.exe`：单文件便携版，不需要安装
+- `MeroditaSetup-3.0.0.exe`：安装版，当前用户安装，不需要管理员权限
+- `MeroditaPortable-3.0.0.exe`：单文件便携版，不需要安装
 - `SHA256SUMS.txt` 与 `THIRD_PARTY_NOTICES.txt`：校验值和第三方许可
 
 发行文件目前未做代码签名，Windows SmartScreen 可能提示“未知发布者”。
@@ -38,10 +38,10 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 - 右侧 16 段手动 PEQ：增益、Q、预增益和滤波类型
 - 右侧“区间响度”：按开始/结束时间叠加 -18 到 +18 dB 手动响度
 - 时间轴撤销/重做
-- 9 套配色、字体大小、滚轮行为设置
+- 13 套主题，可调整字体、字号和滚轮行为
 - 28 个可自定义快捷键
 - 关闭窗口时直接退出，或隐藏到系统托盘继续播放
-- 无边框深色界面，普通窗口为轻微圆角，最大化时恢复标准矩形；全部离线运行
+- 无边框界面，普通窗口为轻微圆角，最大化时恢复标准矩形；本地播放和耳机模拟可离线使用
 
 ## 队列与播放
 
@@ -80,9 +80,11 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 - 设置的“声道”页提供左右平衡（-100% 到 +100%）和左右耳独立微调（-12 到 +12 dB）。
 - 声道设置会持久保存，并随 Crossfeed 一起参与渲染和峰值保护。
 
-## 界面与设计
+## 3.0 界面与主题
 
-- 主试听区从左到右是专辑封面、源耳机和目标耳机。
+- 新增雾蓝、柔霞两套浅色主题和暗蓝、暗紫两套深色主题，连同原有 9 套共 13 套。新安装默认使用雾蓝，升级保留原有主题。可在“设置 > 常规 > 界面配色”中切换。
+- 新主题采用固定渐变背景，不随专辑封面动态取色，也不支持自定义背景图片。
+- 主试听区保留三列布局，从左到右是专辑封面、源耳机和目标耳机。
 - 源耳机和目标耳机各由上下两个等宽矩形组成：上方是耳机图片，没有图片时显示耳机名称；下方是以 1 kHz 归零的频响曲线。
 - 右侧边栏包含耳机选择、时间段编辑、区间响度、输出设备、手动 EQ 和素材入口。
 - 播放控制使用图标按钮，时间轴不同颜色代表不同目标耳机，灰色代表原声。
@@ -127,19 +129,35 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前 51 项测试覆盖曲线解析、DSP、Crossfeed、空间混响（含 17 个新场景参数范围）、默认封面、声道微调、预渲染键、内存缓存、渲染缓存、自动响度、手动 PEQ、区间响度、播放次数、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。
+测试覆盖曲线解析、DSP、Crossfeed、空间混响、默认封面、声道微调、预渲染键、内存缓存、渲染缓存、自动响度、手动 PEQ、区间响度、播放次数、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。
 
 ## 打包
 
+在仓库根目录的 PowerShell 中执行。需安装 PyInstaller 和 Inno Setup 6；如果 Inno Setup 安装在其他位置，请调整下方编译器路径。
+
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --name Merodita `
-  --icon "merodita\assets\icon.ico" --add-data "merodita\assets;merodita\assets" `
-  --collect-all soundfile --collect-all sounddevice `
-  --exclude-module mutagen --exclude-module pytest --exclude-module _pytest --exclude-module setuptools `
-  launch_merodita.py
+$ErrorActionPreference = 'Stop'
+$assets = (Resolve-Path .\merodita\assets).Path
+$common = @(
+  '--noconfirm', '--clean', '--windowed', '--icon', "$assets\icon.ico",
+  '--add-data', "$assets;merodita\assets", '--collect-all', 'soundfile', '--collect-all', 'sounddevice',
+  '--exclude-module', 'mutagen', '--exclude-module', 'pytest',
+  '--exclude-module', '_pytest', '--exclude-module', 'setuptools'
+)
+foreach ($mode in 'onedir', 'onefile') {
+  $out = "release_build\$mode"
+  $name = if ($mode -eq 'onedir') { 'Merodita' } else { 'MeroditaPortable' }
+  .\.venv\Scripts\python.exe -m PyInstaller @common "--$mode" --name $name `
+    --specpath $out --workpath "$out\build" --distpath "$out\dist" launch_merodita.py
+  if ($LASTEXITCODE -ne 0) { throw "PyInstaller $mode 失败" }
+}
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
+if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-3.0.0.exe
+Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 
-单文件便携版把 `--windowed` 换成 `--onefile --windowed --name MeroditaPortable`。Windows 安装器使用 Inno Setup 6 编译 `packaging/MeroditaInstaller.iss`。
+安装脚本读取 `release_build\onedir\dist\Merodita` 整个目录。安装包和便携版均放在 `release`，发布前还需生成 SHA-256 校验文件。
 
 ## 目录结构
 
@@ -151,11 +169,11 @@ merodita/                 应用代码与内置资源
   manual_eq.py          16 段 PEQ
   timeline.py           时间段与区间响度操作
   rendering.py          FIR、混音、响度匹配与峰值保护
-tests/                  51 项自动化测试
+tests/                  自动化测试
   fixtures/             两条公开 AutoEQ 测试曲线
 scripts/                演示数据和 AutoEQ 目录生成脚本
 packaging/              Inno Setup 安装器脚本
-docs/preview.png        使用 HD 660S2 和 HD 490 Pro 实物图的主界面预览
+docs/preview-3.0.png    3.0 雾蓝主题主界面预览
 LICENSES/               第三方许可证全文
 ```
 

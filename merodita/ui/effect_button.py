@@ -29,8 +29,8 @@ class EffectButton(QPushButton):
             self.update()
 
     def sizeHint(self) -> QSize:
-        width = self.fontMetrics().horizontalAdvance(self._label) + 48
-        return QSize(max(96, width), 34)
+        width = self.fontMetrics().horizontalAdvance(self._label) + 62
+        return QSize(max(130, width), 36)
 
     def _dot_center(self) -> QPointF:
         return QPointF(16.0, self.height() / 2.0)
@@ -61,7 +61,7 @@ class EffectButton(QPushButton):
         painter.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         if self._active:
-            fill = QColor(COLORS["border_light"])
+            fill = QColor(COLORS.get("effect_on", COLORS["border_light"]))
         elif self._hovered:
             fill = QColor(COLORS["sidebar_alt"])
             fill.setAlpha(130)
@@ -70,16 +70,20 @@ class EffectButton(QPushButton):
         border = QColor(COLORS["accent"] if self._hovered else COLORS["border_light"])
         painter.setPen(QPen(border, 1.0))
         painter.setBrush(fill)
-        painter.drawRoundedRect(rect, 8, 8)
+        painter.drawRoundedRect(rect, 11, 11)
 
         # Slightly larger clickable status dot at the left of the rectangle.
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor("#56D98D" if self._active else "#6C7A88"))
         center = self._dot_center()
-        painter.drawEllipse(center, 6.2, 6.2)
+        painter.drawEllipse(center, 5.0, 5.0)
 
         painter.setFont(self.font())
-        painter.setPen(QColor(COLORS["text"]))
-        text_rect = QRectF(31.0, 0.0, max(1.0, self.width() - 36.0), self.height())
+        text = COLORS["text"]
+        painter.setPen(QColor(COLORS.get("effect_text", text) if self._active else text))
+        text_rect = QRectF(32.0, 0.0, max(1.0, self.width() - 56.0), self.height())
         painter.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter, self._label)
+        x, y = self.width() - 16, self.height() / 2
+        painter.setPen(QPen(painter.pen().color(), 1.4))
+        painter.drawPolyline([QPointF(x-4, y-2), QPointF(x, y+2), QPointF(x+4, y-2)])
         painter.end()

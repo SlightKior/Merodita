@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -29,6 +29,7 @@ from .theme import (
     MAX_FONT_SIZE,
     MIN_FONT_SIZE,
     THEME_OPTIONS,
+    _theme_palette,
     style_combo_popup,
 )
 
@@ -84,7 +85,18 @@ class SettingsDialog(FramelessDialog):
 
         self.theme_combo = QComboBox()
         for key, label in THEME_OPTIONS:
-            self.theme_combo.addItem(label, key)
+            colors = _theme_palette(key)
+            swatch = QPixmap(40, 32)
+            swatch.fill(Qt.transparent)
+            painter = QPainter(swatch)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(colors["sidebar_alt"]))
+            painter.drawRoundedRect(0, 0, 40, 32, 9, 9)
+            painter.setBrush(QColor(colors["accent"]))
+            painter.drawEllipse(12, 8, 16, 16)
+            painter.end()
+            self.theme_combo.addItem(QIcon(swatch), label, key)
         theme_index = self.theme_combo.findData(theme)
         if theme_index >= 0:
             self.theme_combo.setCurrentIndex(theme_index)

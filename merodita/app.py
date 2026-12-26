@@ -94,6 +94,13 @@ def main(argv: list[str] | None = None) -> int:
 
     font_family, font_size = load_ui_font(paths.settings_path)
     theme = load_ui_theme(paths.settings_path)
+    # Persist a fresh install's selection before other UI preferences are saved.
+    if not paths.settings_path.exists() and not paths.db_path.exists():
+        from PySide6.QtCore import QSettings
+
+        settings = QSettings(str(paths.settings_path), QSettings.IniFormat)
+        settings.setValue("ui/theme", theme)
+        settings.sync()
     apply_ui_theme(app, font_family, font_size, theme)
     guard = install_wheel_guard(app)
     guard.set_enabled(load_wheel_setting(paths.settings_path))

@@ -39,7 +39,12 @@ from ..audio_io import WaveformData
 from ..curves import CurveData
 from ..models import SegmentDraft, Track
 from ..timeline import format_timecode
-from .theme import COLORS, segment_color
+from .track_thumbnails import TrackThumbnails
+from .theme import COLORS, is_light_theme, segment_color
+
+
+def _grid_color(alpha: int) -> QColor:
+    return QColor(33, 58, 89, alpha + 9) if is_light_theme() else QColor(255, 255, 255, alpha)
 
 
 def make_transport_icon(kind: str, color: str = "#DCE8F5") -> QIcon:
@@ -152,6 +157,31 @@ def _heart_path(center: QPointF, size: float) -> QPainterPath:
 class TrackRowDelegate(QStyledItemDelegate):
     """轻量绘制左侧歌曲行，避免为每首歌创建一套控件。"""
 
+    def __init__(self, parent: QListWidget | None = None) -> None:
+        super().__init__(parent)
+        self.thumbnails = TrackThumbnails(self)
+        if parent is not None:
+            self.thumbnails.changed.connect(parent.viewport().update)
+
+    def _paint_thumbnail(self, painter, rect: QRectF, path: str) -> None:
+        image = self.thumbnails.get(path)
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, 7, 7)
+        painter.fillPath(clip, QColor(COLORS["sidebar_alt"]))
+        if image is not None:
+            painter.setClipPath(clip, Qt.IntersectClip)
+            painter.setRenderHint(QPainter.SmoothPixmapTransform)
+            painter.drawImage(rect, image)
+        else:
+            painter.setPen(QPen(QColor(COLORS["text_muted"]), 2, Qt.SolidLine, Qt.RoundCap))
+            center = rect.center()
+            for i, h in enumerate((4, 8, 5, 7, 3)):
+                x = center.x() + (i - 2) * 4
+                painter.drawLine(QPointF(x, center.y() - h), QPointF(x, center.y() + h))
+        painter.restore()
+
     def sizeHint(self, option, index) -> QSize:
         size = index.data(Qt.SizeHintRole)
         if isinstance(size, QSize):
@@ -173,11 +203,15 @@ class TrackRowDelegate(QStyledItemDelegate):
         artist = str(index.data(TRACK_ARTIST_ROLE) or "")
         duration = str(index.data(TRACK_DURATION_ROLE) or "")
 
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
         if option.state & QStyle.State_MouseOver and not (
             option.state & QStyle.State_Selected
         ):
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(45, 90, 124, 80))
+            hover = QColor(COLORS["accent"])
+            hover.setAlpha(32)
+            painter.setBrush(hover)
             painter.drawRoundedRect(QRectF(rect).adjusted(2, 2, -2, -2), 9, 9)
 
         if current:
@@ -211,14 +245,19 @@ class TrackRowDelegate(QStyledItemDelegate):
         duration_width = time_metrics.horizontalAdvance(duration) + 2
         duration_rect = QRectF(right - duration_width, rect.y(), duration_width, rect.height())
 
-        text_x = rect.x() + 40
+        side = min(40, rect.height() - 12)
+        text_x = rect.x() + 36
         text_right = duration_rect.x() - 8
+        if side >= 26 and text_right - text_x >= side + 74:
+            art = QRectF(text_x, rect.y() + (rect.height() - side) / 2, side, side)
+            self._paint_thumbnail(painter, art, str(index.data(TRACK_COVER_ROLE) or ""))
+            text_x += side + 9
         available = max(10.0, text_right - text_x)
         total_height = title_metrics.height() + 1 + artist_metrics.height()
         top = rect.y() + max(6.0, (rect.height() - total_height) / 2.0)
 
         painter.setFont(title_font)
-        painter.setPen(QColor(COLORS["white"] if current else COLORS["text"]))
+        painter.setPen(QColor(COLORS.get("current_track", COLORS["white"]) if current else COLORS["text"]))
         painter.drawText(
             QRectF(text_x, top, available, title_metrics.height()),
             Qt.AlignLeft | Qt.AlignVCenter,
@@ -239,6 +278,7 @@ class TrackRowDelegate(QStyledItemDelegate):
         painter.setFont(time_font)
         painter.setPen(QColor(COLORS["accent"]))
         painter.drawText(duration_rect, Qt.AlignRight | Qt.AlignVCenter, duration)
+        painter.restore()
 
 
 class TrackListWidget(QListWidget):
@@ -568,6 +608,31 @@ class ElidedLabel(QLabel):
             self._apply_elision()
 
 
+class _StageHeading(QLabel):
+    """三列的标题与对应曲线使用同一色标。"""
+
+    def __init__(self, role: str = "text_muted") -> None:
+        super().__init__("")
+        self.setObjectName("Overline")
+        self.setAlignment(Qt.AlignHCenter)
+        self.role = role
+
+    def paintEvent(self, event) -> None:
+        if not COLORS.get("mist") or not self.text():
+            super().paintEvent(event)
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        width = self.fontMetrics().horizontalAdvance(self.text())
+        center = QPointF((self.width() - width) / 2 - 8, self.height() / 2)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(COLORS[self.role]))
+        painter.drawEllipse(center, 3.5, 3.5)
+        painter.setPen(QColor(COLORS["text"]))
+        painter.drawText(self.rect().adjusted(14, 0, 0, 0), Qt.AlignCenter, self.text())
+        painter.end()
+
+
 class ImageCard(QWidget):
     clicked = Signal()
 
@@ -581,6 +646,8 @@ class ImageCard(QWidget):
         self._kind = kind
         self._placeholder = placeholder
         self._pixmap: QPixmap | None = None
+        self._scaled_image: QPixmap | None = None
+        self._scaled_key = None
         self._badge = ""
         self._clickable = True
         self._card_margins = (18.0, 10.0, 18.0, 20.0)
@@ -588,6 +655,16 @@ class ImageCard(QWidget):
         self.setMinimumSize(160, 220)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setCursor(Qt.PointingHandCursor)
+
+    def sizeHint(self) -> QSize:
+        if COLORS.get("mist") and self._kind == "cover":
+            return QSize(180, self.width() + 11)
+        return super().sizeHint()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if COLORS.get("mist") and self._kind == "cover" and event.size().width() != event.oldSize().width():
+            self.updateGeometry()
 
     def set_card_margins(
         self, left: float, top: float, right: float, bottom: float
@@ -597,6 +674,8 @@ class ImageCard(QWidget):
 
     def _card_rect(self) -> QRectF:
         left, top, right, bottom = self._card_margins
+        if self._kind == "cover" and COLORS.get("mist"):
+            left, top, right, bottom = 5, 5, 5, 16
         card = QRectF(self.rect()).adjusted(left, top, -right, -bottom)
         if self._kind == "cover":
             available = card
@@ -624,6 +703,7 @@ class ImageCard(QWidget):
         self.update()
 
     def set_pixmap(self, pixmap: QPixmap | None) -> None:
+        self._scaled_image = None
         self._pixmap = pixmap
         self.update()
 
@@ -652,6 +732,11 @@ class ImageCard(QWidget):
             return
         card = self._card_rect()
 
+        if COLORS.get("mist"):
+            self._paint_mist_card(painter, card)
+            painter.end()
+            return
+
         # 柔和阴影，用多层半透明圆角矩形模拟。
         for spread, alpha, offset in ((9.0, 4, 14.0), (5.0, 8, 11.0), (2.0, 14, 9.0)):
             shadow_rect = card.adjusted(-spread, -spread + offset, spread, spread + offset)
@@ -674,6 +759,59 @@ class ImageCard(QWidget):
         if self._badge:
             self._paint_badge(painter, card)
         painter.end()
+
+    def _paint_mist_card(self, painter: QPainter, card: QRectF) -> None:
+        cover = self._kind == "cover"
+        has_photo = self._pixmap is not None and not self._pixmap.isNull()
+        painter.setPen(Qt.NoPen)
+        if cover:
+            for spread in range(8, 0, -1):
+                painter.setBrush(QColor(21, 30, 55, 2 * (9 - spread)))
+                shadow = card.adjusted(-spread / 2, 7 - spread, spread / 2, 7 + spread)
+                painter.drawRoundedRect(shadow, 18 + spread, 18 + spread)
+
+        # 保留白底照片与透明耳机素材的原始颜色，不执行抠图或染色。
+        surface = QColor(255, 255, 255, 164) if is_light_theme() else QColor(14, 22, 38, 138)
+        if has_photo and not cover:
+            surface = QColor("white")
+        painter.setBrush(surface)
+        painter.setPen(QPen(QColor(255, 255, 255, 96 if is_light_theme() else 32), 1))
+        painter.drawRoundedRect(card, 18, 18)
+
+        if self._kind == "original":
+            self._paint_original(painter, card)
+        elif has_photo:
+            self._paint_mist_photo(painter, card, cover)
+        else:
+            self._draw_placeholder_icon(painter, card.translated(0, -9))
+            if self._placeholder:
+                painter.setFont(ui_font(9.5))
+                painter.setPen(QColor(COLORS["text_muted"]))
+                label = QRectF(card.left() + 8, card.center().y() + 26, card.width() - 16, 26)
+                text = painter.fontMetrics().elidedText(self._placeholder, Qt.ElideRight, int(label.width()))
+                painter.drawText(label, Qt.AlignCenter, text)
+        if self._badge:
+            self._paint_badge(painter, card)
+
+    def _paint_mist_photo(self, painter: QPainter, card: QRectF, cover: bool) -> None:
+        # 按屏幕物理像素缩放一次；跨屏和窗口尺寸变化时再重建。
+        inset = 0 if cover else 8
+        area = card.adjusted(inset, inset, -inset, -inset)
+        ratio = self.devicePixelRatioF()
+        size = QSize(round(area.width() * ratio), round(area.height() * ratio))
+        key = (size, ratio)
+        if self._scaled_image is None or self._scaled_key != key:
+            self._scaled_image = self._pixmap.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self._scaled_image.setDevicePixelRatio(ratio)
+            self._scaled_key = key
+        target = QRectF(QPointF(), self._scaled_image.deviceIndependentSize())
+        target.moveCenter(card.center())
+        painter.save()
+        clip = QPainterPath()
+        clip.addRoundedRect(card, 18, 18)
+        painter.setClipPath(clip)
+        painter.drawPixmap(target.topLeft(), self._scaled_image)
+        painter.restore()
 
     def _paint_cover(self, painter: QPainter, content: QRectF) -> None:
         if self._pixmap is None:
@@ -736,11 +874,12 @@ class ImageCard(QWidget):
         speaker.lineTo(center.x() - 3, center.y() + 6)
         speaker.lineTo(center.x() - 12, center.y() + 6)
         speaker.closeSubpath()
-        painter.setBrush(QColor(COLORS["border_light"]))
+        speaker_color = QColor(COLORS["wave" if COLORS.get("mist") else "border_light"])
+        painter.setBrush(speaker_color)
         painter.setPen(Qt.NoPen)
         painter.drawPath(speaker)
         painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(COLORS["border_light"]), 2.5))
+        painter.setPen(QPen(speaker_color, 2.5))
         painter.drawArc(
             int(center.x() + 8), int(center.y() - 12), 20, 24, -55 * 16, 110 * 16
         )
@@ -803,6 +942,7 @@ class MediaTile(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setObjectName("AlbumTile")
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -810,9 +950,7 @@ class MediaTile(QWidget):
         self.card = ImageCard()
         self.card.clicked.connect(self.image_clicked.emit)
         layout.addWidget(self.card, 1)
-        self.overline = QLabel("")
-        self.overline.setObjectName("Overline")
-        self.overline.setAlignment(Qt.AlignHCenter)
+        self.overline = _StageHeading()
         self.title = ElidedLabel("")
         self.title.setObjectName("CardTitle")
         self.title.setAlignment(Qt.AlignHCenter)
@@ -828,6 +966,35 @@ class MediaTile(QWidget):
         layout.addWidget(self.subtitle)
         layout.addWidget(self.link, 0, Qt.AlignHCenter)
         self.setMinimumWidth(180)
+        self._mist_layout = False
+        self._sync_layout()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.StyleChange and hasattr(self, "_mist_layout"):
+            self._sync_layout()
+
+    def _sync_layout(self) -> None:
+        mist = bool(COLORS.get("mist"))
+        if mist == self._mist_layout:
+            return
+        self._mist_layout = mist
+        layout = self.layout()
+        layout.removeWidget(self.overline)
+        if mist:
+            layout.insertWidget(0, self.overline)
+            layout.insertStretch(1, 1)
+            layout.addStretch(1)
+            layout.setStretch(2, 0)
+            layout.setSpacing(10)
+            self.card.setMinimumHeight(180)
+        else:
+            layout.takeAt(layout.count() - 1)
+            layout.takeAt(0)
+            layout.insertWidget(1, self.overline)
+            layout.setStretch(0, 1)
+            layout.setSpacing(5)
+            self.card.setMinimumHeight(220)
 
     def set_content(
         self,
@@ -917,7 +1084,7 @@ class CurveChart(QWidget):
             high_db = low_db + 10.0
 
         # 网格
-        painter.setPen(QPen(QColor(255, 255, 255, 18), 1))
+        painter.setPen(QPen(_grid_color(18), 1))
         frequency_ticks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
         for tick in frequency_ticks:
             x = plot.left() + (math.log10(tick) - math.log10(f_min)) / (
@@ -928,7 +1095,7 @@ class CurveChart(QWidget):
         tick_db = math.ceil(low_db / step_db) * step_db
         while tick_db <= high_db + 0.001:
             y = plot.bottom() - (tick_db - low_db) / (high_db - low_db) * plot.height()
-            painter.setPen(QPen(QColor(255, 255, 255, 18 if tick_db != 0 else 32), 1))
+            painter.setPen(QPen(_grid_color(18 if tick_db != 0 else 32), 1))
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             painter.setPen(QColor(COLORS["text_muted"]))
             painter.drawText(
@@ -982,7 +1149,7 @@ class CurveChart(QWidget):
                 break
             painter.setPen(QPen(item.color, 2.5))
             painter.drawLine(QPointF(x, 18), QPointF(x + 18, 18))
-            painter.setPen(QColor(COLORS["light_accent"]))
+            painter.setPen(QColor(COLORS.get("transport", COLORS["light_accent"])))
             painter.setFont(ui_font(9.0))
             text_width = QFontMetrics(painter.font()).horizontalAdvance(item.label)
             painter.drawText(QRectF(x + 24, 10, text_width + 6, 16), Qt.AlignLeft, item.label)
@@ -1012,10 +1179,13 @@ class WaveformTimeline(QWidget):
         self._selected_index = -1
         self._target_names: dict[int | None, str] = {}
         self._dragging = False
+        self._bar_key: tuple | None = None
+        self._bar_layers: tuple[QPixmap, QPixmap] | None = None
 
     def set_waveform(self, duration_ms: int, waveform: WaveformData | None) -> None:
         self._duration_ms = max(0, int(duration_ms))
         self._waveform = waveform
+        self._bar_key = self._bar_layers = None
         self.update()
 
     @property
@@ -1030,8 +1200,16 @@ class WaveformTimeline(QWidget):
     def set_playhead(self, position_ms: int) -> None:
         position = max(0, min(self._duration_ms, int(position_ms)))
         if position != self._playhead_ms:
+            old_position = self._playhead_ms
             self._playhead_ms = position
-            self.update()
+            if COLORS.get("mist"):
+                old = self._ms_to_x(old_position)
+                new = self._ms_to_x(position)
+                # Only the head and the strip between its old/new positions change.
+                left, right = math.floor(min(old, new)), math.ceil(max(old, new))
+                self.update(left - 6, 0, right - left + 12, self.height())
+            else:
+                self.update()
 
     def set_selected_index(self, index: int) -> None:
         if index != self._selected_index:
@@ -1057,10 +1235,108 @@ class WaveformTimeline(QWidget):
         ratio = max(0.0, min(1.0, ratio))
         return int(round(ratio * self._duration_ms))
 
+    def _mist_bars(self, area: QRectF) -> tuple[QPixmap, QPixmap]:
+        """Cache both tints at native resolution, not the changing play position."""
+        dpr = self.devicePixelRatioF()
+        key = (self.size(), area, dpr, COLORS["accent"], COLORS["text_muted"])
+        if self._bar_key == key and self._bar_layers is not None:
+            return self._bar_layers
+
+        data = self._waveform
+        assert data is not None and data.bins > 0
+        count = max(1, int(area.width() / 3))
+        stride = area.width() / count
+        edges = np.linspace(0, data.bins, count + 1, dtype=np.intp)
+        path = QPainterPath()
+        center = area.center().y()
+        amplitude = area.height() * 0.48
+        for i, start in enumerate(edges[:-1]):
+            stop = max(start + 1, edges[i + 1])
+            top = center - float(data.maximum[start:stop].max()) * amplitude
+            bottom = center - float(data.minimum[start:stop].min()) * amplitude
+            x = area.left() + (i + 0.5) * stride
+            path.moveTo(x, top - 0.25)
+            path.lineTo(x, bottom + 0.25)
+
+        def layer(color: QColor) -> QPixmap:
+            pixmap = QPixmap(math.ceil(self.width() * dpr), math.ceil(self.height() * dpr))
+            pixmap.setDevicePixelRatio(dpr)
+            pixmap.fill(Qt.transparent)
+            brush = QPainter(pixmap)
+            brush.setRenderHint(QPainter.Antialiasing)
+            brush.setPen(QPen(color, 1.9, Qt.SolidLine, Qt.RoundCap))
+            brush.drawPath(path)
+            brush.end()
+            return pixmap
+
+        muted = QColor(COLORS["text_muted"])
+        muted.setAlpha(148)
+        self._bar_layers = layer(muted), layer(QColor(COLORS["accent"]))
+        self._bar_key = key
+        return self._bar_layers
+
+    def _paint_mist(self, painter: QPainter) -> None:
+        usable = self._usable_rect()
+        painter.setFont(ui_font(9.5))
+        metrics = QFontMetrics(painter.font())
+        label_height = max(30, metrics.height() + 8)
+        wave = usable.adjusted(0, 5, 0, -label_height - 10)
+        head = self._ms_to_x(self._playhead_ms)
+        accent = QColor(COLORS["accent"])
+        if self._waveform is not None and self._waveform.bins > 0:
+            future, past = self._mist_bars(wave)
+            painter.drawPixmap(0, 0, future)
+            painter.save()
+            painter.setClipRect(QRectF(0, 0, head, self.height()))
+            painter.drawPixmap(0, 0, past)
+            painter.restore()
+        else:
+            painter.setPen(QColor(COLORS["text_muted"]))
+            painter.drawText(wave, Qt.AlignCenter, "正在准备音频")
+
+        light = is_light_theme()
+        for index, segment in enumerate(self._segments):
+            left = self._ms_to_x(segment.start_ms)
+            right = self._ms_to_x(segment.end_ms)
+            width = max(1.0, right - left - 2)
+            rect = QRectF(left, usable.bottom() - label_height, width, label_height)
+            selected = index == self._selected_index
+            fill = segment_color(segment.target_id)
+            fill.setAlpha((53 if light else 82) if selected else (31 if light else 48))
+            painter.setBrush(fill)
+            painter.setPen(QPen(accent, 1.3) if selected else Qt.NoPen)
+            painter.drawRoundedRect(rect, 7, 7)
+            if width < 24:
+                continue
+            label = self._target_names.get(segment.target_id)
+            if label is None:
+                label = "原声" if segment.target_id is None else f"目标 {segment.target_id}"
+            if abs(segment.manual_gain_db) > 0.05:
+                label = f"{segment.manual_gain_db:+.1f} dB  {label}"
+            painter.setPen(QColor(COLORS["text"]))
+            painter.drawText(rect.adjusted(9, 0, -9, 0), Qt.AlignLeft | Qt.AlignVCenter,
+                             metrics.elidedText(label, Qt.ElideRight, int(width - 18)))
+
+        painter.setPen(QPen(accent, 1.8))
+        painter.drawLine(QPointF(head, usable.top()), QPointF(head, wave.bottom() + 5))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(accent)
+        painter.drawEllipse(QPointF(head, usable.top()), 3.6, 3.6)
+        painter.drawEllipse(QPointF(head, usable.bottom() + 1), 2.7, 2.7)
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         full = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if COLORS.get("mist"):
+            if self._duration_ms > 0:
+                self._paint_mist(painter)
+            else:
+                painter.setPen(QColor(COLORS["text_muted"]))
+                painter.setFont(ui_font(10.0))
+                painter.drawText(full, Qt.AlignCenter, "导入歌曲后在这里查看时间轴")
+            painter.end()
+            return
         painter.setPen(QPen(QColor(255, 255, 255, 12), 1))
         painter.setBrush(QColor(COLORS["ink"]))
         painter.drawRoundedRect(full, 14, 14)
@@ -1093,7 +1369,7 @@ class WaveformTimeline(QWidget):
             painter.setBrush(fill)
             painter.drawRoundedRect(segment_rect.adjusted(1, 0, -1, 0), 8, 8)
             if index == self._selected_index:
-                painter.setPen(QPen(QColor(234, 242, 250, 210), 1.4))
+                painter.setPen(QPen(QColor(COLORS.get("current_track", "#D2EAF2FA")), 1.4))
                 painter.setBrush(Qt.NoBrush)
                 painter.drawRoundedRect(segment_rect.adjusted(1, 0, -1, 0), 8, 8)
 
@@ -1102,7 +1378,9 @@ class WaveformTimeline(QWidget):
                 label = "原声" if segment.target_id is None else f"目标 {segment.target_id}"
             if abs(float(getattr(segment, "manual_gain_db", 0.0))) > 0.05:
                 label = f"{segment.manual_gain_db:+.1f} dB  {label}"
-            painter.setPen(QColor(244, 248, 252, 225 if index == self._selected_index else 170))
+            label_color = QColor(COLORS["text"])
+            label_color.setAlpha(225 if index == self._selected_index else 190)
+            painter.setPen(label_color)
             if end_x - start_x > 18:
                 painter.save()
                 painter.setClipRect(QRectF(start_x + 8, usable.top(), end_x - start_x - 16, label_height))
@@ -1148,10 +1426,10 @@ class WaveformTimeline(QWidget):
 
         # 播放头
         playhead_x = self._ms_to_x(self._playhead_ms)
-        painter.setPen(QPen(QColor(234, 242, 250, 220), 1.5))
+        painter.setPen(QPen(QColor(COLORS.get("transport", "#DCEAF2FA")), 1.5))
         painter.drawLine(QPointF(playhead_x, usable.top() - 1), QPointF(playhead_x, usable.bottom() + 1))
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(234, 242, 250))
+        painter.setBrush(QColor(COLORS.get("transport", "#EAF2FA")))
         painter.drawEllipse(QPointF(playhead_x, usable.top() + 1), 3.2, 3.2)
         painter.end()
 
@@ -1187,7 +1465,8 @@ class ResponseCurveCard(QWidget):
         self._curve: CurveData | None = None
         self._placeholder = "暂无频响曲线"
         self._flat = False
-        self._color = COLORS["accent"]
+        self._color_role = "accent"
+        self._color = None
         self.setMinimumHeight(112)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setCursor(Qt.PointingHandCursor)
@@ -1203,7 +1482,8 @@ class ResponseCurveCard(QWidget):
         self._curve = curve
         self._placeholder = placeholder
         self._flat = flat
-        self._color = color or COLORS["accent"]
+        self._color_role = "wave" if color == COLORS["wave"] else "accent"
+        self._color = color if color not in (COLORS["wave"], COLORS["accent"]) else None
         self.update()
 
     def mouseReleaseEvent(self, event) -> None:
@@ -1211,17 +1491,73 @@ class ResponseCurveCard(QWidget):
             self.clicked.emit()
         super().mouseReleaseEvent(event)
 
+    def _mist_header(self, painter: QPainter, rect: QRectF, color: QColor) -> QRectF:
+        light = is_light_theme()
+        painter.setPen(QPen(QColor(255, 255, 255, 94 if light else 28), 1))
+        painter.setBrush(QColor(255, 255, 255, 132) if light else QColor(14, 22, 38, 132))
+        painter.drawRoundedRect(rect, 16, 16)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(color)
+        painter.drawEllipse(QPointF(16, 19), 3.5, 3.5)
+        painter.setFont(ui_font(9, bold=True))
+        painter.setPen(QColor(COLORS["text"]))
+        painter.drawText(QRectF(26, 7, 84, 24), Qt.AlignLeft | Qt.AlignVCenter, "频响曲线")
+        note_start = 32 + painter.fontMetrics().horizontalAdvance("频响曲线")
+        painter.setFont(ui_font(7.5))
+        painter.setPen(QColor(COLORS["text_muted"]))
+        note = "原声 · dB" if self._flat else ("1 kHz 归零 · dB" if self._curve is not None else "")
+        space = rect.width() - note_start - 10
+        if painter.fontMetrics().horizontalAdvance(note) > space:
+            note = "原声" if self._flat else "dB"
+        painter.drawText(QRectF(note_start, 7, space, 24), Qt.AlignRight | Qt.AlignVCenter, note)
+        return rect.adjusted(34, 40, -19, -25)
+
+    def _mist_axes(self, painter: QPainter, plot: QRectF, low: float, high: float, x_for) -> None:
+        painter.setFont(ui_font(7.5))
+        metrics = painter.fontMetrics()
+        muted = QColor(COLORS["text_muted"])
+        ticks = [-18, 0, 18] if plot.height() < 4 * (metrics.height() + 2) else [-18, -9, 0, 9, 18]
+        for db in ticks:
+            y = plot.center().y() - db / 36.0 * plot.height()
+            painter.setPen(QPen(_grid_color(36 if db == 0 else 16), 1))
+            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            painter.setPen(muted)
+            painter.drawText(QRectF(2, y - 10, 26, 20), Qt.AlignRight | Qt.AlignVCenter, str(db))
+
+        # 端点、1 kHz 优先，窄列和非全频测量不强行挤入次要刻度。
+        used = []
+        for tick in (low, high, 1000, 100, 5000):
+            if not low <= tick <= high:
+                continue
+            x = x_for(tick)
+            label = f"{tick / 1000:.2g}k" if tick >= 1000 else str(round(tick))
+            width = metrics.horizontalAdvance(label) + 5
+            left = max(3, min(x - width / 2, self.width() - 3 - width))
+            box = QRectF(left, plot.bottom() + 2, width, 20)
+            if any(box.intersects(prev) for prev in used):
+                continue
+            used.append(box)
+            painter.setPen(QPen(_grid_color(16), 1))
+            painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+            painter.setPen(muted)
+            painter.drawText(box, Qt.AlignCenter, label)
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        painter.setPen(QPen(QColor(COLORS["border"]), 1))
-        painter.setBrush(QColor(COLORS["panel"]))
-        painter.drawRoundedRect(rect, 16, 16)
-        painter.setFont(ui_font(8.0))
-        painter.setPen(QColor(COLORS["text_muted"]))
-        painter.drawText(QRectF(12, 6, 120, 16), Qt.AlignLeft | Qt.AlignVCenter, "频响曲线")
-        plot = rect.adjusted(18, 25, -18, -18)
+        mist = bool(COLORS.get("mist"))
+        color = QColor(self._color or COLORS[self._color_role])
+        if mist:
+            plot = self._mist_header(painter, rect, color)
+        else:
+            painter.setPen(QPen(QColor(COLORS["border"]), 1))
+            painter.setBrush(QColor(COLORS["panel"]))
+            painter.drawRoundedRect(rect, 16, 16)
+            painter.setFont(ui_font(8.0))
+            painter.setPen(QColor(COLORS["text_muted"]))
+            painter.drawText(QRectF(12, 6, 120, 16), Qt.AlignLeft | Qt.AlignVCenter, "频响曲线")
+            plot = rect.adjusted(18, 25, -18, -18)
         if plot.width() < 30 or plot.height() < 20:
             painter.end()
             return
@@ -1230,7 +1566,8 @@ class ResponseCurveCard(QWidget):
             normalized = None
         elif self._curve is None:
             painter.setPen(QColor(COLORS["text_muted"]))
-            painter.drawText(plot, Qt.AlignCenter, self._placeholder)
+            area = rect.adjusted(9, 31, -9, -9) if mist else plot
+            painter.drawText(area, Qt.AlignCenter, self._placeholder)
             painter.end()
             return
         else:
@@ -1254,42 +1591,24 @@ class ResponseCurveCard(QWidget):
         def x_for(frequency: float) -> float:
             return plot.left() + (math.log10(frequency) - log_low) / (log_high - log_low) * plot.width()
 
-        painter.setPen(QPen(QColor(255, 255, 255, 18), 1))
-        for tick in (20, 100, 1000, 10000, 20000):
-            if low <= tick <= high:
-                x = x_for(tick)
-                painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
-        for db in (-18, 0, 18):
-            y = plot.center().y() - db / 36.0 * plot.height()
-            painter.setPen(QPen(QColor(255, 255, 255, 30 if db == 0 else 16), 1))
-            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
-
-        painter.setFont(ui_font(7.0))
-        painter.setPen(QColor(COLORS["text_muted"]))
-        high_label = (
-            f"{round(high / 1000.0):g}k" if high >= 1000.0 else f"{high:g}"
-        )
-        for tick, label in ((low, format_frequency_label(low)), (1000, "1k"), (high, high_label)):
-            if tick < low or tick > high:
-                continue
-            x = x_for(tick)
-            painter.drawText(
-                QRectF(x - 16, plot.bottom() + 1, 32, 14),
-                Qt.AlignCenter,
-                label,
-            )
+        if mist:
+            self._mist_axes(painter, plot, low, high, x_for)
+        else:
+            self._classic_axes(painter, plot, low, high, x_for)
 
         if normalized is None:
             y = plot.center().y()
-            painter.setPen(QPen(QColor(self._color), 2.0))
+            painter.setPen(QPen(color, 2.0))
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
-            painter.setFont(ui_font(7.0))
-            painter.setPen(QColor(COLORS["text_muted"]))
-            painter.drawText(QRectF(rect.right() - 74, 6, 62, 16), Qt.AlignRight, "原声")
+            if not mist:
+                painter.setFont(ui_font(7.0))
+                painter.setPen(QColor(COLORS["text_muted"]))
+                painter.drawText(QRectF(rect.right() - 74, 6, 62, 16), Qt.AlignRight, "原声")
             painter.end()
             return
 
-        frequencies = np.geomspace(low, high, 220)
+        samples = max(220, round(plot.width() * self.devicePixelRatioF())) if mist else 220
+        frequencies = np.geomspace(low, high, samples)
         responses = np.interp(
             np.log10(frequencies),
             np.log10(normalized.freq),
@@ -1303,13 +1622,32 @@ class ResponseCurveCard(QWidget):
                 path.moveTo(x, y)
             else:
                 path.lineTo(x, y)
-        painter.setPen(QPen(QColor(self._color), 2.0))
+        painter.setPen(QPen(color, 1.8 if mist else 2.0))
         painter.setBrush(Qt.NoBrush)
         painter.drawPath(path)
+        if not mist:
+            painter.setFont(ui_font(7.0))
+            painter.setPen(QColor(COLORS["text_muted"]))
+            painter.drawText(QRectF(rect.right() - 86, 6, 74, 16), Qt.AlignRight, "1 kHz 归零")
+        painter.end()
+
+    def _classic_axes(self, painter: QPainter, plot: QRectF, low: float, high: float, x_for) -> None:
+        painter.setPen(QPen(_grid_color(18), 1))
+        for tick in (20, 100, 1000, 10000, 20000):
+            if low <= tick <= high:
+                x = x_for(tick)
+                painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+        for db in (-18, 0, 18):
+            y = plot.center().y() - db / 36.0 * plot.height()
+            painter.setPen(QPen(_grid_color(30 if db == 0 else 16), 1))
+            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+
         painter.setFont(ui_font(7.0))
         painter.setPen(QColor(COLORS["text_muted"]))
-        painter.drawText(QRectF(rect.right() - 86, 6, 74, 16), Qt.AlignRight, "1 kHz 归零")
-        painter.end()
+        high_label = f"{round(high / 1000.0):g}k" if high >= 1000.0 else f"{high:g}"
+        for tick, label in ((low, format_frequency_label(low)), (1000, "1k"), (high, high_label)):
+            if low <= tick <= high:
+                painter.drawText(QRectF(x_for(tick) - 16, plot.bottom() + 1, 32, 14), Qt.AlignCenter, label)
 
 
 class HeadphoneTile(QWidget):
@@ -1325,9 +1663,7 @@ class HeadphoneTile(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(5)
-        self.overline = QLabel("")
-        self.overline.setObjectName("Overline")
-        self.overline.setAlignment(Qt.AlignHCenter)
+        self.overline = _StageHeading("accent")
         layout.addWidget(self.overline)
         self.image_card = ImageCard("headphone")
         self.image_card.set_card_margins(1.0, 1.0, 1.0, 1.0)
@@ -1352,6 +1688,18 @@ class HeadphoneTile(QWidget):
         layout.addWidget(self.link, 0, Qt.AlignHCenter)
         self.link.setVisible(False)
         self.setMinimumWidth(180)
+        self._sync_layout()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.StyleChange and hasattr(self, "curve_card"):
+            self._sync_layout()
+
+    def _sync_layout(self) -> None:
+        mist = bool(COLORS.get("mist"))
+        self.layout().setSpacing(11 if mist else 5)
+        self.layout().setStretch(1, 7 if mist else 4)
+        self.layout().setStretch(2, 5 if mist else 3)
 
     def set_content(
         self,
@@ -1377,6 +1725,8 @@ class HeadphoneTile(QWidget):
         self.image_card.set_pixmap(load_pixmap(image_path))
         self.image_card.set_badge(badge)
         self.image_card.set_clickable(clickable)
+        self.overline.role = "wave" if curve_color == COLORS["wave"] else "accent"
+        self.overline.update()
         self.curve_card.set_curve(
             curve,
             placeholder=curve_placeholder,
