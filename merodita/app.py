@@ -20,7 +20,7 @@ from .paths import AppPaths, migrate_legacy_data, package_asset
 from .rendering import RenderEngine
 from .ui.input_guard import install_wheel_guard, load_wheel_setting
 from .ui.main_window import MainWindow
-from .ui.theme import apply_ui_theme, load_ui_font, load_ui_theme
+from .ui.theme import apply_ui_theme, load_ui_font, load_ui_style, load_ui_theme
 
 
 def _set_windows_app_user_model_id() -> None:
@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         settings = QSettings(str(paths.settings_path), QSettings.IniFormat)
         settings.setValue("ui/theme", theme)
         settings.sync()
-    apply_ui_theme(app, font_family, font_size, theme)
+    apply_ui_theme(app, font_family, font_size, theme, load_ui_style(paths.settings_path))
     guard = install_wheel_guard(app)
     guard.set_enabled(load_wheel_setting(paths.settings_path))
 

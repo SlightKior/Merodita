@@ -14,12 +14,14 @@ MIN_FONT_SIZE = 9
 MAX_FONT_SIZE = 16
 
 DEFAULT_THEME = "mist_blue"
+DEFAULT_STYLE = "modern"
+STYLE_OPTIONS = [("modern", "现代"), ("classic", "经典")]
 THEME_OPTIONS = [
     ("mist_blue", "雾蓝（默认）"),
     ("mist_rose", "柔霞"),
     ("mist_navy", "暗蓝"),
     ("mist_violet", "暗紫"),
-    ("blue", "海蓝（经典）"),
+    ("blue", "海蓝"),
     ("red", "酒红"),
     ("orange", "暖橙"),
     ("yellow", "奶油黄"),
@@ -115,14 +117,14 @@ def _mist_palette(name: str) -> dict[str, str]:
             effect_on="#365D90", effect_text="#F0F6FF", row_hover=glow,
         )
     text = "#1C2B40" if name == "mist_blue" else "#332739"
-    muted = _mix(text, base, 0.28)
+    muted = _mix(text, base, 0.245)
     return dict(
         _BLUE_PALETTE, mist=name, ink="#F6F9FC", topbar=base, sidebar=base, footer=base,
         paper=base, panel="#EFF9FDFF", card="#D9FFFFFF", sidebar_alt=glow,
         text=text, text_strong=text, text_muted=muted, text_dark=text,
         text_dark_muted=muted, border=_mix(base, text, 0.13), border_light=shade,
         accent=accent, accent_hover=_mix(accent, text, 0.25), accent_text="#FFFFFF",
-        teal=accent, wave="#08766F" if name == "mist_blue" else "#585599",
+        teal=accent, wave="#086B65" if name == "mist_blue" else "#585599",
         disabled_text="#717987", disabled_bg="#EDF1F5", disabled_border="#DFE6EF",
         danger="#A13350", danger_bg="#FBE8ED", danger_border="#E9BDCA",
         danger_text="#942E45", warning="#914600", light_accent="#FBFCFF",
@@ -131,10 +133,7 @@ def _mist_palette(name: str) -> dict[str, str]:
     )
 
 
-def _theme_palette(name: str) -> dict[str, str]:
-    name = name if name in _THEME_BASES else DEFAULT_THEME
-    if name.startswith("mist_"):
-        return _mist_palette(name)
+def _classic_palette(name: str) -> dict[str, str]:
     if name == "blue":
         return dict(_BLUE_PALETTE)
     dark, mid, strong, accent = _THEME_BASES[name]
@@ -182,6 +181,41 @@ def _theme_palette(name: str) -> dict[str, str]:
     }
 
 
+def _theme_palette(name: str, style: str = DEFAULT_STYLE) -> dict[str, str]:
+    """Keep color choice independent from the layout flag used by custom painters."""
+    name = name if name in _THEME_BASES else DEFAULT_THEME
+    if name.startswith("mist_"):
+        palette = _mist_palette(name)
+        if style == "classic":
+            palette.pop("mist")
+            palette["card"] = "#FFFFFF"
+        return palette
+
+    palette = _classic_palette(name)
+    if style == "classic":
+        return palette
+
+    # Retain the original hue while compressing the contrast of the gradient
+    # stops. The muted and accent inks must remain readable over all stops.
+    dark, mid, strong, accent = _THEME_BASES[name]
+    base = _mix(dark, "#141A25", 0.42)
+    glow = _mix(base, mid, 0.52)
+    shade = _mix(base, strong, 0.31)
+    text = _mix("#F5F7FC", accent, 0.09)
+    accent = _mix(accent, "#FFFFFF", 0.39)
+    return dict(
+        palette, mist=name, ink=base, topbar=base, sidebar=base, footer=base,
+        paper=base, panel=_mix(base, glow, 0.40), sidebar_alt=glow,
+        border=_mix(base, text, 0.18), border_light=shade,
+        text=text, text_strong=text, text_muted=_mix(text, base, 0.21),
+        accent=accent, accent_text=base, accent_hover=_mix(accent, text, 0.25),
+        current_track=accent, transport=text, effect_on="#365D90", effect_text="#F0F6FF",
+        wave=_mix(mid, "#BFE6E2", 0.81), teal=accent, row_hover=glow,
+        disabled_text="#A4ABB9", disabled_bg=base, disabled_border=glow,
+        warning="#F1C992",
+    )
+
+
 def _segment_colors(name: str) -> list[str]:
     if name.startswith("mist_"):
         return ["#5794EC", "#54BBAD", "#A388E0", "#E39C78", "#DC87A7", "#83A7BC"]
@@ -196,7 +230,7 @@ def _segment_colors(name: str) -> list[str]:
             "#6D93C4",
             "#89A9CD",
         ]
-    palette = _theme_palette(name)
+    palette = _classic_palette(name)
     accent = palette["accent"]
     strong = palette["border_light"]
     mid = palette["sidebar_alt"]
@@ -274,9 +308,15 @@ def load_ui_font(settings_path: Path | str) -> tuple[str, int]:
 def load_ui_theme(settings_path: Path | str) -> str:
     settings = QSettings(str(settings_path), QSettings.IniFormat)
     # 2.x installations could have saved other preferences but never selected a theme.
-    fallback = "blue" if settings.allKeys() else DEFAULT_THEME
+    fallback = "blue" if any(k != "ui/style" for k in settings.allKeys()) else DEFAULT_THEME
     theme = str(settings.value("ui/theme", fallback) or DEFAULT_THEME)
     return theme if theme in _THEME_BASES else DEFAULT_THEME
+
+
+def load_ui_style(settings_path: Path | str) -> str:
+    settings = QSettings(str(settings_path), QSettings.IniFormat)
+    style = str(settings.value("ui/style", DEFAULT_STYLE))
+    return style if style in dict(STYLE_OPTIONS) else DEFAULT_STYLE
 
 
 _STYLE_TOKENS = {
@@ -371,7 +411,6 @@ _MIST_LIGHT = """
 QWidget#LibrarySidebar, QWidget#Sidebar, QWidget#Footer {
     background: rgba(255,255,255,135); border: 1px solid rgba(255,255,255,128);
 }
-QWidget#Stage QLabel#CardSub { color: #516075; }
 QPushButton, QPushButton#GhostButton, QPushButton#TopBarButton, QPushButton#SidebarToggle,
 QPushButton#ABButton, QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit {
     background: rgba(255,255,255,166); border: 1px solid rgba(255,255,255,120);
@@ -404,22 +443,45 @@ QSlider::handle:horizontal { background: @accent; }
 """
 
 
+_CLASSIC_LIGHT = """
+QMenu, QComboBox QAbstractItemView, QComboBox QAbstractItemView::item { background: white; color: @ink; }
+QPushButton#WindowMinButton, QPushButton#WindowMaxButton, QPushButton#WindowCloseButton,
+QPushButton#ABButton, QPushButton#GhostButton, QCheckBox, QLabel#TimeLabel,
+QListWidget#LibraryGrid::item, QLabel#CurveSourceLabel, QLabel#PanelPath { color: @ink; }
+QPushButton#StageLink:hover, QTabBar::tab:hover { color: @accent; }
+QPushButton:checked, QPushButton#GhostButton:checked, QPushButton#AccentButton,
+QPushButton#PlayButton, QMenu::item:selected, QComboBox QAbstractItemView::item:selected {
+    color: white; background: @accent;
+}
+QPushButton#WindowCloseButton:hover { color: white; }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { border-bottom-color: @ink; }
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { border-top-color: @ink; }
+QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit { selection-color: white; }
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: @muted; }
+"""
+
+
 def build_style_sheet(
-    font_family: str, font_size: int, theme: str = DEFAULT_THEME
+    font_family: str, font_size: int, theme: str = DEFAULT_THEME, style: str = DEFAULT_STYLE
 ) -> str:
     family = (font_family or DEFAULT_FONT_FAMILY).strip().replace('"', "") or DEFAULT_FONT_FAMILY
     size = max(MIN_FONT_SIZE, min(MAX_FONT_SIZE, int(font_size)))
     scale = size / DEFAULT_FONT_SIZE
-    palette = _theme_palette(theme)
+    palette = _theme_palette(theme, style)
     stylesheet = STYLE_SHEET
     for old, role in _STYLE_TOKENS.items():
         stylesheet = stylesheet.replace(old, palette[role])
+    light = QColor(palette["topbar"]).lightnessF() > 0.5
+    extra = ""
     if palette.get("mist"):
-        mist = _MIST_COMMON + (_MIST_DARK if QColor(palette["topbar"]).lightnessF() < 0.5 else _MIST_LIGHT)
+        extra = _MIST_COMMON + (_MIST_LIGHT if light else _MIST_DARK)
+    elif light:
+        extra = _CLASSIC_LIGHT
+    if extra:
         for token, role in (("accent", "accent"), ("ink", "text"), ("glow", "sidebar_alt"),
                             ("shade", "border_light"), ("base", "topbar"), ("muted", "text_muted")):
-            mist = mist.replace("@" + token, palette[role])
-        stylesheet += mist
+            extra = extra.replace("@" + token, palette[role])
+        stylesheet += extra
     stylesheet = stylesheet.replace(
         'font-family: "Microsoft YaHei UI";',
         f'font-family: "{family}";',
@@ -437,16 +499,16 @@ def build_style_sheet(
 
 
 def apply_ui_theme(
-    app, font_family: str, font_size: int, theme: str = DEFAULT_THEME
+    app, font_family: str, font_size: int, theme: str = DEFAULT_THEME, style: str = DEFAULT_STYLE
 ) -> None:
     theme = theme if theme in _THEME_BASES else DEFAULT_THEME
-    palette = _theme_palette(theme)
+    palette = _theme_palette(theme, style)
     COLORS.clear()
     COLORS.update(palette)
     SEGMENT_COLORS[:] = _segment_colors(theme)
     family, size = font_family, max(MIN_FONT_SIZE, min(MAX_FONT_SIZE, int(font_size)))
     app.setFont(QFont(family, max(1, round(size * 0.75))))
-    app.setStyleSheet(build_style_sheet(family, size, theme))
+    app.setStyleSheet(build_style_sheet(family, size, theme, style))
     from PySide6.QtWidgets import QComboBox, QApplication
 
     for widget in QApplication.allWidgets():
@@ -483,7 +545,7 @@ def style_combo_popup(combo) -> None:
         ):
             palette.setColor(role, QColor(COLORS["text" if dark else "text_dark"]))
         palette.setColor(QPalette.Highlight, QColor(COLORS["accent"]))
-        if COLORS.get("mist"):
+        if COLORS.get("mist") or is_light_theme():
             palette.setColor(QPalette.HighlightedText, QColor(COLORS["accent_text"]))
         target.setPalette(palette)
 

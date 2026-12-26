@@ -248,7 +248,7 @@ class TrackRowDelegate(QStyledItemDelegate):
         side = min(40, rect.height() - 12)
         text_x = rect.x() + 36
         text_right = duration_rect.x() - 8
-        if side >= 26 and text_right - text_x >= side + 74:
+        if COLORS.get("mist") and side >= 26 and text_right - text_x >= side + 74:
             art = QRectF(text_x, rect.y() + (rect.height() - side) / 2, side, side)
             self._paint_thumbnail(painter, art, str(index.data(TRACK_COVER_ROLE) or ""))
             text_x += side + 9

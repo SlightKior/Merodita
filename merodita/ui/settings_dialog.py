@@ -29,6 +29,8 @@ from .theme import (
     MAX_FONT_SIZE,
     MIN_FONT_SIZE,
     THEME_OPTIONS,
+    STYLE_OPTIONS,
+    load_ui_style,
     _theme_palette,
     style_combo_popup,
 )
@@ -83,6 +85,13 @@ class SettingsDialog(FramelessDialog):
         font_layout.setHorizontalSpacing(18)
         font_layout.setVerticalSpacing(12)
 
+        self.style_combo = QComboBox()
+        for key, label in STYLE_OPTIONS:
+            self.style_combo.addItem(label, key)
+        self.style_combo.setCurrentIndex(self.style_combo.findData(load_ui_style(paths.settings_path)))
+        self.style_combo.setToolTip("现代：大封面、半透明面板与分段波形。经典：传统卡片与波形。切换不改变配色。")
+        style_combo_popup(self.style_combo)
+        font_layout.addRow("界面风格", self.style_combo)
         self.theme_combo = QComboBox()
         for key, label in THEME_OPTIONS:
             colors = _theme_palette(key)

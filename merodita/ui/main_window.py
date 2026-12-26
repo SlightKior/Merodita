@@ -48,6 +48,10 @@ from PySide6.QtWidgets import (
 )
 
 from .. import APP_NAME
+from ..folders import FolderStore
+from .folder_browser import FolderBrowser
+from .folder_sync import FolderSync, SyncDialog
+from .playlist_browser import PlaylistBrowser
 from ..audio_fx import (
     CROSSFEED_PRESET_LABELS,
     REVERB_PRESET_LABELS,
@@ -176,6 +180,11 @@ class MainWindow(QMainWindow):
         self._queue_ids: list[int] = []
         self._playlists: list[Playlist] = []
         self._playlist_id: int | None = None
+        self._folders = FolderStore(paths)
+        self._folder_root = str(self.settings.value("ui/folder_root", "") or "")
+        self._folder_subdir = str(self.settings.value("ui/folder_subdir", "") or "")
+        if self._folder_root not in self._folders.roots():
+            self._folder_root = self._folder_subdir = ""
         self._favorites_only = False
         left_mode = str(self.settings.value("ui/left_mode", "library") or "library")
         self._left_mode = left_mode if left_mode in {key for key, _ in LEFT_MODES} else "library"
@@ -298,6 +307,31 @@ class MainWindow(QMainWindow):
         holder_layout.addWidget(self.sidebar)
         body_layout.addWidget(self.sidebar_holder, 0)
         outer.addWidget(body, 1)
+        self._sync_interface_style()
+
+    def _sync_interface_style(self) -> None:
+        modern = bool(COLORS.get("mist"))
+        self._brand_layout.setDirection(QHBoxLayout.LeftToRight if modern else QHBoxLayout.TopToBottom)
+        self._brand_layout.setSpacing(10 if modern else 0)
+        self._brand_mark.setVisible(modern)
+        self._brand_text.setText("Merodita" if modern else "MERODITA")
+        self.top_add_button.setText("＋ 添加歌曲" if modern else "添加歌曲")
+        self.stage.layout().setContentsMargins(30 if modern else 38, 20, 30 if modern else 38, 14)
+        self.stage.layout().itemAt(0).layout().setSpacing(20 if modern else 28)
+        self._interval_title.setText("区间编辑" if modern else "时间段")
+        self._interval_note.setVisible(not modern)
+        self.apply_interval_loudness_button.setText("写入响度" if modern else "写入区间响度")
+        self._range_grid.removeWidget(self._end_label)
+        self._range_grid.removeWidget(self.end_edit)
+        self._range_grid.addWidget(self._end_label, 0 if modern else 1, 2 if modern else 0)
+        self._range_grid.addWidget(self.end_edit, 0 if modern else 1, 3 if modern else 1)
+        self._range_grid.setColumnStretch(3, int(modern))
+        self._gain_grid.removeWidget(self.apply_interval_loudness_button)
+        if modern:
+            self._gain_grid.addWidget(self.apply_interval_loudness_button, 0, 2)
+        else:
+            self._gain_grid.addWidget(self.apply_interval_loudness_button, 1, 0, 1, 3)
+        self.track_list.viewport().update()
 
     def _build_library_sidebar(self) -> QWidget:
         sidebar = QWidget()
@@ -343,6 +377,20 @@ class MainWindow(QMainWindow):
             button.clicked.connect(lambda _checked=False, mode=key: self._set_left_mode(mode))
             left_mode_row.addWidget(button, 1)
         layout.addLayout(left_mode_row)
+
+        browse_row = QHBoxLayout()
+        self.folder_browser_button = QPushButton("文件夹")
+        self.playlist_browser_button = QPushButton("歌单")
+        for button, handler, hint in (
+            (self.folder_browser_button, self._browse_folders, "浏览子目录，添加、更新或移除音乐文件夹"),
+            (self.playlist_browser_button, self._browse_playlists, "浏览歌单、搜索或批量管理歌曲"),
+        ):
+            button.setToolTip(hint)
+            button.setObjectName("GhostButton")
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(handler)
+            browse_row.addWidget(button, 1)
+        layout.addLayout(browse_row)
 
         mode_row = QHBoxLayout()
         mode_row.setSpacing(8)
@@ -470,6 +518,7 @@ class MainWindow(QMainWindow):
         mark.setPixmap(QApplication.windowIcon().pixmap(34, 34))
         brand_box.addWidget(mark)
         brand = QLabel("Merodita")
+        self._brand_text, self._brand_mark, self._brand_layout = brand, mark, brand_box
         brand.setObjectName("Brand")
         sub = QLabel("云试听")
         sub.setObjectName("BrandSub")
@@ -732,7 +781,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._divider())
 
         interval_header = QHBoxLayout()
-        interval_header.addWidget(self._side_title("区间编辑"))
+        self._interval_title = self._side_title("区间编辑")
+        interval_header.addWidget(self._interval_title)
         interval_header.addStretch(1)
         for caption, action in (("撤销", self._undo_timeline), ("重做", self._redo_timeline)):
             button = QPushButton(caption)
@@ -742,6 +792,7 @@ class MainWindow(QMainWindow):
             interval_header.addWidget(button)
         layout.addLayout(interval_header)
         range_grid = QGridLayout()
+        self._range_grid = range_grid
         range_grid.setHorizontalSpacing(10)
         range_grid.setVerticalSpacing(8)
         range_grid.addWidget(self._side_field_label("开始"), 0, 0)
@@ -750,7 +801,8 @@ class MainWindow(QMainWindow):
         self.start_edit.setMaxLength(12)
         self.start_edit.returnPressed.connect(self._apply_time_range)
         range_grid.addWidget(self.start_edit, 0, 1)
-        range_grid.addWidget(self._side_field_label("结束"), 0, 2)
+        self._end_label = self._side_field_label("结束")
+        range_grid.addWidget(self._end_label, 0, 2)
         self.end_edit = QLineEdit()
         self.end_edit.setPlaceholderText("00:00.000")
         self.end_edit.setMaxLength(12)
@@ -766,9 +818,9 @@ class MainWindow(QMainWindow):
         self.apply_range_button.clicked.connect(self._apply_time_range)
         layout.addWidget(self.apply_range_button)
 
-        interval_loudness_row = QHBoxLayout()
-        interval_loudness_row.setSpacing(8)
-        interval_loudness_row.addWidget(self._side_field_label("区间响度"))
+        self._gain_grid = QGridLayout()
+        self._gain_grid.setSpacing(8)
+        self._gain_grid.addWidget(self._side_field_label("区间响度"), 0, 0)
         self.interval_loudness_spin = QDoubleSpinBox()
         self.interval_loudness_spin.setRange(-18.0, 18.0)
         self.interval_loudness_spin.setDecimals(1)
@@ -780,8 +832,9 @@ class MainWindow(QMainWindow):
             "在自动等响度匹配完成后，对开始到结束的区间再叠加手动响度。"
             "0 dB 保持自动等响度；正数更响，负数更轻。"
         )
-        interval_loudness_row.addWidget(self.interval_loudness_spin, 1)
-        layout.addLayout(interval_loudness_row)
+        self._gain_grid.addWidget(self.interval_loudness_spin, 0, 1)
+        self._gain_grid.setColumnStretch(1, 1)
+        layout.addLayout(self._gain_grid)
         self.apply_interval_loudness_button = QPushButton("写入响度")
         self.apply_interval_loudness_button.setObjectName("GhostButton")
         self.apply_interval_loudness_button.setCursor(Qt.PointingHandCursor)
@@ -791,7 +844,10 @@ class MainWindow(QMainWindow):
         self.apply_interval_loudness_button.clicked.connect(
             self._apply_range_loudness
         )
-        interval_loudness_row.addWidget(self.apply_interval_loudness_button)
+        self._gain_grid.addWidget(self.apply_interval_loudness_button, 0, 2)
+        self._interval_note = self._side_field_label("0 dB 为自动等响。手动值在自动匹配之后叠加，其他区间不变。")
+        self._interval_note.setWordWrap(True)
+        layout.addWidget(self._interval_note)
 
         split_row = QHBoxLayout()
         split_row.setSpacing(8)
@@ -976,7 +1032,15 @@ class MainWindow(QMainWindow):
         self.playlist_combo.addItem("喜欢的歌", "favorites")
         for playlist in self._playlists:
             self.playlist_combo.addItem(playlist.name, playlist.id)
-        if self._favorites_only:
+        for root in self._folders.roots():
+            path = Path(root)
+            self.playlist_combo.addItem("文件夹 · " + (path.name or root), "folder:" + root)
+            self.playlist_combo.setItemData(self.playlist_combo.count()-1, root, Qt.ToolTipRole)
+        if self._folder_root and self._folder_subdir:
+            self.playlist_combo.addItem("子目录 · " + Path(self._folder_subdir).name, "subdir")
+        if self._folder_root:
+            index = self.playlist_combo.findData("subdir" if self._folder_subdir else "folder:" + self._folder_root)
+        elif self._favorites_only:
             index = self.playlist_combo.findData("favorites")
         elif self._playlist_id is not None:
             index = self.playlist_combo.findData(self._playlist_id)
@@ -988,7 +1052,9 @@ class MainWindow(QMainWindow):
         self._update_queue_actions()
 
     def _refresh_queue_tracks(self) -> None:
-        if self._favorites_only:
+        if self._folder_root:
+            self._tracks = self._folders.tracks(self._folder_root, self._all_tracks, self._folder_subdir)
+        elif self._favorites_only:
             self._tracks = [track for track in self._all_tracks if track.favorite]
         elif self._playlist_id is None:
             self._tracks = list(self._all_tracks)
@@ -1007,7 +1073,8 @@ class MainWindow(QMainWindow):
                 )
             ]
         self._tracks = self._sort_tracks(self._tracks)
-        self._regenerate_shuffle_order()
+        if not self._queue_ids:
+            self._regenerate_shuffle_order()
 
     def _sort_tracks(self, tracks: list[Track]) -> list[Track]:
         key = self._library_sort
@@ -1022,12 +1089,8 @@ class MainWindow(QMainWindow):
         return sorted(tracks, key=lambda t: (t.added_at or "", t.id), reverse=True)
 
     def _queue_tracks(self) -> list[Track]:
-        result = []
-        for track_id in self._queue_ids:
-            track = self._track_by_id(track_id)
-            if track is not None:
-                result.append(track)
-        return result
+        by_id = {track.id: track for track in self._all_tracks}
+        return [by_id[tid] for tid in self._queue_ids if tid in by_id]
 
     def _display_tracks(self) -> list[Track]:
         return self._queue_tracks() if self._left_mode == "queue" else self._tracks
@@ -1069,6 +1132,8 @@ class MainWindow(QMainWindow):
         self.playlist_combo.setVisible(library)
         self.new_playlist_button.setVisible(library)
         self.manage_playlist_button.setVisible(library)
+        self.folder_browser_button.setVisible(library)
+        self.playlist_browser_button.setVisible(library)
         self.library_title_label.setText("音乐库" if library else "当前播放队列")
 
     def _set_left_mode(self, mode: str) -> None:
@@ -1099,7 +1164,10 @@ class MainWindow(QMainWindow):
     def _update_queue_actions(self) -> None:
         if not hasattr(self, "remove_track_button"):
             return
-        if self._favorites_only:
+        if self._folder_root:
+            self.remove_track_button.setText("隐藏")
+            self.remove_track_button.setToolTip("从这个文件夹的浏览结果中隐藏，不删除歌曲")
+        elif self._favorites_only:
             self.remove_track_button.setText("取消喜欢")
             self.remove_track_button.setToolTip("从喜欢的歌里移除当前歌曲")
         elif self._playlist_id is None:
@@ -1111,8 +1179,27 @@ class MainWindow(QMainWindow):
         if hasattr(self, "manage_playlist_button"):
             self.manage_playlist_button.setEnabled(self._playlist_id is not None)
 
+    def _select_folder(self, root: str = "", subdir: str = "") -> None:
+        self._folder_root, self._folder_subdir = root, subdir if root else ""
+        self.settings.setValue("ui/folder_root", self._folder_root)
+        self.settings.setValue("ui/folder_subdir", self._folder_subdir)
+        if root:
+            self._favorites_only = False
+            self._playlist_id = None
+            self.settings.setValue("ui/playlist_id", "")
+            self.settings.setValue("ui/favorites_only", False)
+
     def _on_playlist_changed(self, _index: int) -> None:
         data = self.playlist_combo.currentData()
+        if data == "subdir":
+            return
+        if isinstance(data, str) and data.startswith("folder:"):
+            self._select_folder(data[7:])
+            self._load_playlists(initial=False)
+            self._rebuild_track_list()
+            return
+        was_folder = bool(self._folder_root)
+        self._select_folder()
         if data == "favorites":
             self._favorites_only = True
             self._playlist_id = None
@@ -1126,6 +1213,8 @@ class MainWindow(QMainWindow):
             "ui/playlist_id", "" if self._playlist_id is None else self._playlist_id
         )
         self.settings.setValue("ui/favorites_only", self._favorites_only)
+        if was_folder:
+            self._rebuild_playlist_combo()
         self._refresh_queue_tracks()
         self._update_queue_actions()
         self._rebuild_track_list()
@@ -3180,6 +3269,8 @@ class MainWindow(QMainWindow):
         if dialog.exec() != QDialog.Accepted:
             return
         family, size, wheel_enabled, theme, shortcuts, close_action = dialog.values()
+        style = dialog.style_combo.currentData()
+        self.settings.setValue("ui/style", style)
         self.settings.setValue("ui/font_family", family)
         self.settings.setValue("ui/font_size", int(size))
         self.settings.setValue(WHEEL_SETTING_KEY, bool(wheel_enabled))
@@ -3198,9 +3289,10 @@ class MainWindow(QMainWindow):
         self._refresh_shortcut_tooltips()
         app = QApplication.instance()
         if app is not None:
-            apply_ui_theme(app, family, size, theme)
+            apply_ui_theme(app, family, size, theme, style)
         self._ui_font_size = size
         self.topbar.setFixedHeight(self._topbar_height())
+        self._sync_interface_style()
         self._refresh_transport_icons()
         self._update_stage()
         self._rebuild_track_list()
@@ -3259,6 +3351,79 @@ class MainWindow(QMainWindow):
             return
         self._on_library_changed()
 
+    def _browser_playback(self, action: str, track_ids: list[int]) -> None:
+        if action not in ("play", "append"):
+            return
+        valid = {track.id for track in self._all_tracks}
+        ids = [tid for tid in track_ids if tid in valid]
+        if not ids:
+            return
+        if action == "play":
+            self._queue_ids = ids
+        else:
+            self._queue_ids.extend(ids)
+        self._save_queue_state()
+        self._regenerate_shuffle_order()
+        if self._left_mode == "queue":
+            self._rebuild_track_list()
+        if action == "play":
+            self._play_now(ids[0])
+        else:
+            self._set_status(f"已追加 {len(ids)} 首到播放队列")
+        self._schedule_prefetch()
+
+    def _browse_playlists(self) -> None:
+        self._hide_track_preview()
+        dialog = PlaylistBrowser(self)
+        dialog.exec()
+        dialog.deleteLater()
+        if dialog.action == "browse":
+            self._select_folder()
+            self._favorites_only = dialog.playlist_id == -1
+            self._playlist_id = None if self._favorites_only else dialog.playlist_id
+            self.search_edit.clear()
+            self._search_timer.stop()
+        if dialog.changed or dialog.action == "browse":
+            self._load_playlists(initial=False)
+            self.settings.setValue("ui/playlist_id", self._playlist_id or "")
+            self.settings.setValue("ui/favorites_only", self._favorites_only)
+            self._rebuild_track_list()
+        self._browser_playback(dialog.action, dialog.track_ids)
+
+    def _browse_folders(self) -> None:
+        self._hide_track_preview()
+        if self._folders.load_error:
+            QMessageBox.warning(self, "无法读取文件夹", self._folders.load_error)
+            return
+        root, subdir = self._folder_root, self._folder_subdir
+        while not self._resources_closed:
+            dialog = FolderBrowser(self, self._folders, self._all_tracks)
+            if root:
+                dialog.select_folder(root, subdir)
+            dialog.exec()
+            dialog.deleteLater()
+            root, subdir = dialog.root, dialog.subdir
+            if self._folder_root and self._folder_root not in self._folders.roots():
+                self._select_folder()
+            if dialog.action not in ("scan", "import"):
+                if dialog.action == "browse" and root:
+                    self.search_edit.clear()
+                    self._search_timer.stop()
+                    self._select_folder(root, subdir)
+                self._load_playlists(initial=False)
+                self._rebuild_track_list()
+                self._browser_playback(dialog.action, dialog.track_ids)
+                return
+            files = dialog.files if dialog.action == "import" else None
+            job = FolderSync(self.paths, self._folders, root, files)
+            SyncDialog(self, job).run()
+            if self._resources_closed:
+                return
+            self._all_tracks = self.repository.list_tracks()
+            self._set_status(job.summary())
+            if job.errors or job.failure:
+                QMessageBox.warning(self, "文件夹更新", "\n".join([job.summary(), *job.errors]))
+
     def _add_tracks(self) -> None:
         files = choose_open_files(
             self,
@@ -3271,16 +3436,25 @@ class MainWindow(QMainWindow):
             return
         errors: list[str] = []
         imported_ids: list[int] = []
+        imported_paths: list[str] = []
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             for file in files:
                 try:
                     track = self.library.import_track(file)
                     imported_ids.append(track.id)
+                    imported_paths.append(track.path)
                 except Exception as exc:
                     errors.append(f"{Path(file).name}：{exc}")
         finally:
             QApplication.restoreOverrideCursor()
+        if imported_paths:
+            try:
+                self._folders.record_added(imported_paths)
+                if self._folder_root:
+                    self._folders.include(self._folder_root, imported_paths)
+            except OSError as exc:
+                errors.append(f"保存文件夹列表失败：{exc}")
         if self._playlist_id is not None and imported_ids:
             self.repository.add_tracks_to_playlist(self._playlist_id, imported_ids)
         if self._favorites_only:
@@ -3312,12 +3486,17 @@ class MainWindow(QMainWindow):
         try:
             playlist, tracks, errors = self.library.import_folder(folder)
         except Exception as exc:  # noqa: BLE001
-            QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "导入文件夹失败", str(exc))
             return
         finally:
             QApplication.restoreOverrideCursor()
         self.settings.setValue("paths/tracks", folder)
+        try:
+            root = self._folders.add(folder)
+            self._folders.record_scan(root, [track.path for track in tracks])
+        except OSError as exc:
+            errors.append(f"保存文件夹列表失败：{exc}")
+        self._select_folder()
         self._playlist_id = playlist.id
         self._favorites_only = False
         self.settings.setValue("ui/playlist_id", playlist.id)
@@ -3349,6 +3528,19 @@ class MainWindow(QMainWindow):
         if self._current_track is None:
             return
         track = self._current_track
+        if self._folder_root:
+            if not any(t.id == track.id for t in self._tracks):
+                self._set_status("当前歌曲不在浏览的文件夹中")
+                return
+            try:
+                self._folders.exclude(self._folder_root, [track.path])
+            except (ValueError, OSError) as exc:
+                QMessageBox.warning(self, "无法隐藏歌曲", str(exc))
+                return
+            self._refresh_queue_tracks()
+            self._rebuild_track_list()
+            self._set_status("已从此文件夹隐藏，可在文件夹浏览器中恢复")
+            return
         if self._favorites_only:
             answer = QMessageBox.question(
                 self,
@@ -3428,6 +3620,7 @@ class MainWindow(QMainWindow):
             return
         existing = self.repository.find_playlist_by_name(name)
         if existing is not None:
+            self._select_folder()
             self._playlist_id = existing.id
             self._favorites_only = False
             self.settings.setValue("ui/playlist_id", existing.id)
@@ -3441,6 +3634,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "无法新建歌单", str(exc))
             return
+        self._select_folder()
         self._playlist_id = playlist.id
         self._favorites_only = False
         self.settings.setValue("ui/playlist_id", playlist.id)
@@ -3610,17 +3804,26 @@ class MainWindow(QMainWindow):
     # 托盘与关闭
 
     def _setup_tray(self) -> None:
-        self._tray_available = QSystemTrayIcon.isSystemTrayAvailable()
         self._apply_close_action()
 
-    def _apply_close_action(self) -> None:
-        self._tray_available = QSystemTrayIcon.isSystemTrayAvailable()
-        if self._close_action == "tray" and self._tray_available:
+    def _apply_close_action(self) -> bool:
+        # Recheck on every close: the Windows shell may have restarted since startup.
+        app = QApplication.instance()
+        use_tray = (
+            self._close_action == "tray"
+            and not self._quitting
+            and not self._resources_closed
+            and not app.isSavingSession()
+            and QSystemTrayIcon.isSystemTrayAvailable()
+        )
+        if use_tray:
             self._ensure_tray_icon()
-            if self._tray_icon is not None:
-                self._tray_icon.show()
-        elif self._tray_icon is not None:
-            self._tray_icon.hide()
+            use_tray = self._tray_icon is not None and not self._tray_icon.icon().isNull()
+        if self._tray_icon is not None:
+            self._tray_icon.setVisible(use_tray)
+            use_tray = use_tray and self._tray_icon.isVisible()
+        app.setQuitOnLastWindowClosed(not use_tray)
+        return use_tray
 
     def _ensure_tray_icon(self) -> None:
         if self._tray_icon is not None:
@@ -3649,7 +3852,6 @@ class MainWindow(QMainWindow):
         self._tray_menu = menu
         self._tray_icon.setContextMenu(menu)
         self._tray_icon.activated.connect(self._on_tray_activated)
-        self._tray_icon.show()
 
     def _update_tray_menu(self) -> None:
         if self._tray_play_action is not None:
@@ -3669,6 +3871,8 @@ class MainWindow(QMainWindow):
             self._restore_from_tray()
 
     def _restore_from_tray(self) -> None:
+        if self._quitting or self._resources_closed:
+            return
         if self.isMinimized():
             self.showNormal()
         else:
@@ -3677,6 +3881,8 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def _quit_from_tray(self) -> None:
+        if self._quitting:
+            return
         self._quitting = True
         self.close()
         app = QApplication.instance()
@@ -3709,20 +3915,11 @@ class MainWindow(QMainWindow):
             self._tray_icon.hide()
 
     def closeEvent(self, event) -> None:
-        self._tray_available = QSystemTrayIcon.isSystemTrayAvailable()
-        if (
-            self._close_action == "tray"
-            and self._tray_available
-            and not self._quitting
-            and not QApplication.isSavingSession()
-        ):
+        if self._apply_close_action():
             event.ignore()
             self._hide_track_preview()
             self.settings.setValue("ui/sidebar_visible", self._sidebar_expanded)
             self.settings.sync()
-            self._ensure_tray_icon()
-            if self._tray_icon is not None:
-                self._tray_icon.show()
             self.hide()
             if not self._tray_notice_shown and self._tray_icon is not None:
                 self._tray_notice_shown = True

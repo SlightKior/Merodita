@@ -7,10 +7,12 @@ from merodita.paths import AppPaths
 from merodita.ui.input_guard import SETTINGS_KEY, load_wheel_setting
 from merodita.ui.theme import (
     DEFAULT_FONT_FAMILY,
+    DEFAULT_STYLE,
     DEFAULT_THEME,
     THEME_OPTIONS,
     _theme_palette,
     build_style_sheet,
+    load_ui_style,
     load_ui_theme,
 )
 
@@ -62,7 +64,8 @@ def test_theme_setting_loads_and_validates(tmp_path) -> None:
 def test_mist_themes_persist_and_preserve_classic_preferences(tmp_path) -> None:
     path = tmp_path / "mist.ini"
     assert load_ui_theme(path) == "mist_blue"
-    assert "#PlayerSurface" not in build_style_sheet(DEFAULT_FONT_FAMILY, 13, "blue")
+    assert "#PlayerSurface" in build_style_sheet(DEFAULT_FONT_FAMILY, 13, "blue")
+    assert "#PlayerSurface" not in build_style_sheet(DEFAULT_FONT_FAMILY, 13, "blue", "classic")
     settings = QSettings(str(path), QSettings.IniFormat)
     settings.setValue("ui/font_size", 14)
     settings.sync()
@@ -76,6 +79,35 @@ def test_mist_themes_persist_and_preserve_classic_preferences(tmp_path) -> None:
         assert _theme_palette(name)["mist"] == name
 
 
+def test_style_and_theme_are_independent(tmp_path) -> None:
+    path = tmp_path / "style.ini"
+    assert load_ui_style(path) == DEFAULT_STYLE == "modern"
+    settings = QSettings(str(path), QSettings.IniFormat)
+    settings.setValue("ui/style", "classic")
+    settings.sync()
+    assert load_ui_style(path) == "classic"
+    assert load_ui_theme(path) == "mist_blue"
+    settings.setValue("ui/theme", "purple")
+    settings.setValue("ui/style", "invalid")
+    settings.sync()
+    assert load_ui_style(path) == "modern"
+    assert load_ui_theme(path) == "purple"
+
+
+def test_all_colors_support_both_layouts() -> None:
+    from merodita.ui.theme import STYLE_SHEET
+
+    assert len(THEME_OPTIONS) == 13
+    for name, _ in THEME_OPTIONS:
+        modern = build_style_sheet(DEFAULT_FONT_FAMILY, 13, name)
+        classic = build_style_sheet(DEFAULT_FONT_FAMILY, 13, name, style="classic")
+        assert "#PlayerSurface" in modern and "#PlayerSurface" not in classic
+        assert "@" not in modern + classic
+        assert _theme_palette(name)["mist"] == name
+        assert not _theme_palette(name, "classic").get("mist")
+    assert build_style_sheet(DEFAULT_FONT_FAMILY, 13, "blue", "classic") == STYLE_SHEET
+
+
 def test_mist_text_contrast() -> None:
     from PySide6.QtGui import QColor
 
@@ -85,11 +117,10 @@ def test_mist_text_contrast() -> None:
                    for c, w in zip(rgb, (.2126, .7152, .0722)))
 
     for name, _ in THEME_OPTIONS:
-        if not name.startswith("mist_"):
-            continue
         palette = _theme_palette(name)
-        for fg, bg in (("text", "topbar"), ("text", "sidebar_alt"), ("text_muted", "topbar"),
-                       ("accent_text", "accent"), ("effect_text", "effect_on")):
+        pairs = [(ink, stop) for ink in ("text", "text_muted", "accent", "wave")
+                 for stop in ("topbar", "sidebar_alt", "border_light")]
+        for fg, bg in pairs + [("accent_text", "accent"), ("effect_text", "effect_on")]:
             low, high = sorted((luminance(palette[fg]), luminance(palette[bg])))
             assert (high + .05) / (low + .05) >= 4.5, (name, fg, bg)
 
