@@ -3692,6 +3692,7 @@ class MainWindow(QMainWindow):
         self.settings.sync()
         self._timer.stop()
         self._latest_job_id += 1
+        self.prefetch_controller.cancel()
         try:
             self.player.close()
         except Exception:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, QThread, Qt, Signal, Slot
 
 from .rendering import RenderCancelled, RenderEngine, RenderRequest
 
@@ -63,7 +63,8 @@ class PrefetchController(QObject):
         self._worker = _PrefetchWorker()
         self._worker.moveToThread(self._thread)
         self._requested.connect(self._worker.render)
-        self._worker.finished.connect(self.prefetched.emit)
+        self._worker.finished.connect(self.prefetched, Qt.QueuedConnection)
+        self._thread.finished.connect(self._worker.deleteLater)
         self._thread.start()
 
     def start_batch(self, tasks: list[tuple[object, RenderRequest]]) -> None:
@@ -77,15 +78,11 @@ class PrefetchController(QObject):
         self._cancel_event.set()
 
     def shutdown(self) -> None:
-        try:
-            self.cancel()
-            self._thread.quit()
-            if not self._thread.wait(1000):
-                self._thread.requestInterruption()
-                self._thread.terminate()
-                self._thread.wait(500)
-        except Exception:
-            pass
+        self.cancel()
+        self._thread.quit()
+        # A native convolution may still own Python/Qt objects. Let it reach
+        # the next cancellation checkpoint before destroying the worker.
+        self._thread.wait()
 
 
 class RenderController(QObject):
@@ -100,21 +97,15 @@ class RenderController(QObject):
         self._worker = _RenderWorker()
         self._worker.moveToThread(self._thread)
         self._requested.connect(self._worker.render)
-        self._worker.finished.connect(self.render_finished.emit)
-        self._worker.failed.connect(self.render_failed.emit)
-        self._worker.progress.connect(self.render_progress.emit)
+        self._worker.finished.connect(self.render_finished, Qt.QueuedConnection)
+        self._worker.failed.connect(self.render_failed, Qt.QueuedConnection)
+        self._worker.progress.connect(self.render_progress, Qt.QueuedConnection)
+        self._thread.finished.connect(self._worker.deleteLater)
         self._thread.start()
 
     def request_render(self, request: RenderRequest) -> None:
         self._requested.emit(request)
 
     def shutdown(self) -> None:
-        try:
-            self._thread.quit()
-            if not self._thread.wait(1000):
-                # 关闭窗口时如果极长的渲染还没结束，避免留下仍在运行的 QThread。
-                self._thread.requestInterruption()
-                self._thread.terminate()
-                self._thread.wait(500)
-        except Exception:
-            pass
+        self._thread.quit()
+        self._thread.wait()

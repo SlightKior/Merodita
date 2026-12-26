@@ -38,11 +38,11 @@ class _Result(QObject):
 
 
 class _Decode(QRunnable):
-    def __init__(self, path: str, generation: int) -> None:
+    def __init__(self, path: str, generation: int, result: _Result) -> None:
         super().__init__()
         self.path = path
         self.generation = generation
-        self.result = _Result()
+        self.result = result
 
     def run(self) -> None:
         try:
@@ -63,6 +63,9 @@ class TrackThumbnails(QObject):
         self._generation = 0
         self._fallback = ""
         self._fallback_source: Path | None = None
+        # Keep one GUI-owned signal bridge, not one QObject destroyed by each pool task.
+        self._result = _Result()
+        self._result.ready.connect(self._finish, Qt.QueuedConnection)
 
     def reset(self, fallback: Path | None) -> None:
         # Normal covers have content-addressed filenames. The editable default
@@ -99,8 +102,7 @@ class TrackThumbnails(QObject):
         if self._active or not self._pending:
             return
         self._active, _ = self._pending.popitem()
-        task = _Decode(self._active, self._generation)
-        task.result.ready.connect(self._finish, Qt.QueuedConnection)
+        task = _Decode(self._active, self._generation, self._result)
         QThreadPool.globalInstance().start(task, -1)
 
     @Slot(str, int, QImage)
