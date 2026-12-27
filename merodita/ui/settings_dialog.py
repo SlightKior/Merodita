@@ -54,6 +54,7 @@ class SettingsDialog(FramelessDialog):
         prefetch_previous: int = 1,
         prefetch_next: int = 1,
         kaomoji_dwell_ms: int = 3000,
+        lyrics_display_mode: str = "compact",
         lyrics_manager=None,
         tracks: list | None = None,
         current_track_id: int | None = None,
@@ -340,11 +341,15 @@ class SettingsDialog(FramelessDialog):
         self.lyrics_page.setAlignment(
             Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop
         )
+        self.lyrics_page.viewport().setObjectName("LyricsSettingsViewport")
+        self.lyrics_page.viewport().setAutoFillBackground(False)
+        self.lyrics_page.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.lyrics_panel = LyricsSettingsPanel(
             lyrics_manager,
             tracks,
             current_track_id,
             kaomoji_dwell_ms,
+            lyrics_display_mode,
             self.lyrics_page,
         )
         self.lyrics_panel.lyrics_changed.connect(self._on_lyrics_changed)
@@ -409,6 +414,9 @@ class SettingsDialog(FramelessDialog):
 
     def lyrics_values(self) -> int:
         return self.lyrics_panel.dwell_ms()
+
+    def lyrics_display_mode(self) -> str:
+        return self.lyrics_panel.display_mode()
 
     def cover_source(self) -> str | None:
         return self._default_cover_source

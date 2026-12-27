@@ -295,20 +295,25 @@ def test_main_window_cover_toggles_lyrics_and_settings_applies_dwell_and_edits(
         QTest.mouseClick(win.album_tile.card, Qt.MouseButton.LeftButton)
         app.processEvents()
         assert win._lyrics_visible
-        assert win.stage_stack.currentWidget() is win.lyrics_view
+        # 4.2.0 defaults to the compact column: only the cover tile changes,
+        # while both headphone tiles and their curves stay on the stage.
+        assert win.stage_stack.currentWidget() is win._stage_tiles
+        assert win.album_stack.currentWidget() is win.lyrics_narrow
+        assert win.source_tile.isVisible() and win.target_tile.isVisible()
         assert win._resolved_lyrics is not None
         assert win._resolved_lyrics.source == "sidecar"
-        assert win.lyrics_view._timed and len(win.lyrics_view._lines) == 2
-        win.lyrics_view.set_position(1100)
-        assert win.lyrics_view._current_index == 0
+        assert win.lyrics_narrow.view._timed and len(win.lyrics_narrow.view._lines) == 2
+        win.lyrics_narrow.view.set_position(1100)
+        assert win.lyrics_narrow.view._current_index == 0
         QTest.mouseClick(
-            win.lyrics_view,
+            win.lyrics_narrow.view,
             Qt.MouseButton.LeftButton,
-            pos=win.lyrics_view.rect().center(),
+            pos=win.lyrics_narrow.view.rect().center(),
         )
         app.processEvents()
         assert not win._lyrics_visible
         assert win.stage_stack.currentWidget() is win._stage_tiles
+        assert win.album_stack.currentWidget() is win.album_tile
 
         win._load_track(second, autoplay=False)
         _wait_until(app, lambda: not win._render_pending)
@@ -318,8 +323,9 @@ def test_main_window_cover_toggles_lyrics_and_settings_applies_dwell_and_edits(
         assert win._lyrics_visible
         assert win._resolved_lyrics is not None and not win._resolved_lyrics.has_content
         assert win.lyrics_view._lines == ()
-        assert win.lyrics_view._timer.isActive()
-        assert _ink(_render(win.lyrics_view)) > 1000
+        assert win.lyrics_narrow.view._lines == ()
+        assert win.lyrics_narrow.view._timer.isActive()
+        assert _ink(_render(win.lyrics_narrow.view)) > 1000
 
         win.top_settings_button.click()
         app.processEvents()
@@ -342,6 +348,7 @@ def test_main_window_cover_toggles_lyrics_and_settings_applies_dwell_and_edits(
         assert saved.has_custom and saved.source == "manual"
         assert win._resolved_lyrics is not None and win._resolved_lyrics.has_custom
         assert win.lyrics_view._lines[0].text == "设置里改写的歌词"
+        assert win.lyrics_narrow.view._lines[0].text == "设置里改写的歌词"
 
         # A second visit can auto-match another song without leaving the page.
         win.top_settings_button.click()

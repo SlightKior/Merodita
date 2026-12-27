@@ -81,6 +81,7 @@ from ..player import (
 from ..render_controller import PrefetchController, RenderController
 from ..manual_eq import ManualEq, load_manual_eq, save_manual_eq
 from ..rendering import CurveRef, RenderRequest, RenderResult, render_request_key
+from ..relocation import relocate_missing_tracks
 from ..timeline import (
     canonical_segments,
     format_timecode,
@@ -96,7 +97,7 @@ from .app_dialogs import ask_text
 from .dialogs import CurveCompareDialog
 from .library_dialog import LibraryDialog, choose_open_files
 from .manual_eq_panel import ManualEqPanel
-from .lyrics_view import LyricsView
+from .lyrics_view import ImmersiveLyricsPage, LyricsNarrowTile, LyricsView
 from .pick_dialogs import HeadphonePickerDialog, SongPickerDialog
 from .plugin_workspace import PluginWorkspace
 from .settings_dialog import SettingsDialog
@@ -115,6 +116,7 @@ from .input_guard import (
 from .theme import COLORS, apply_ui_theme, load_ui_font, load_ui_theme, style_combo_popup
 from .widgets import (
     ElidedLabel,
+    FavoriteHeartButton,
     HeadphoneTile,
     MediaTile,
     TRACK_ARTIST_ROLE,
@@ -181,7 +183,12 @@ class MainWindow(QMainWindow):
         self._lyrics_dwell_ms = max(
             KAOMOJI_DWELL_MIN_MS, min(KAOMOJI_DWELL_MAX_MS, dwell_ms)
         )
+        lyrics_mode = str(self.settings.value("lyrics/display_mode", "compact") or "compact")
+        self._lyrics_mode = (
+            lyrics_mode if lyrics_mode in {"compact", "standard", "immersive"} else "compact"
+        )
         self._lyrics_visible = False
+        self._lyrics_immersive_active = False
         self._resolved_lyrics = None
         close_action = str(self.settings.value("ui/close_action", "exit") or "exit")
         self._close_action = close_action if close_action in {"exit", "tray"} else "exit"
@@ -201,6 +208,15 @@ class MainWindow(QMainWindow):
         self._playlists: list[Playlist] = []
         self._playlist_id: int | None = None
         self._folders = FolderStore(paths)
+        self._relocation_result = relocate_missing_tracks(
+            repository, extra_roots=self._folders.roots()
+        )
+        if self._relocation_result.changed:
+            logger.info(
+                "已自动找回移动到新位置的歌曲 count=%s roots=%s",
+                self._relocation_result.changed,
+                self._relocation_result.scanned_roots,
+            )
         self._folder_root = str(self.settings.value("ui/folder_root", "") or "")
         self._folder_subdir = str(self.settings.value("ui/folder_subdir", "") or "")
         if self._folder_root not in self._folders.roots():
@@ -323,7 +339,8 @@ class MainWindow(QMainWindow):
         left_layout.setSpacing(0)
         self.stage = self._build_stage()
         left_layout.addWidget(self.stage, 1)
-        left_layout.addWidget(self._build_footer(), 0)
+        self.footer = self._build_footer()
+        left_layout.addWidget(self.footer, 0)
         body_layout.addWidget(left_panel, 1)
         self.sidebar = self._build_sidebar()
         self.sidebar.setFixedWidth(SIDEBAR_WIDTH)
@@ -338,6 +355,13 @@ class MainWindow(QMainWindow):
         body_layout.addWidget(self.sidebar_holder, 0)
         self.player_page = body
         self.content_stack.addWidget(self.player_page)
+        self.immersive_page = ImmersiveLyricsPage()
+        self.immersive_page.view.set_kaomoji_dwell(self._lyrics_dwell_ms)
+        self.immersive_page.back_requested.connect(self._show_album_from_lyrics)
+        self.immersive_page.previous_requested.connect(self._previous_track)
+        self.immersive_page.play_requested.connect(self._toggle_play)
+        self.immersive_page.next_requested.connect(self._next_track)
+        self.content_stack.addWidget(self.immersive_page)
         self.plugin_workspace = PluginWorkspace(self._audio_fx, self.paths.device_state_path)
         self.plugin_workspace.fx_apply_requested.connect(self._apply_plugin_fields)
         self.plugin_workspace.device_page.apply_requested.connect(self._on_device_chain_applied)
@@ -509,17 +533,10 @@ class MainWindow(QMainWindow):
 
         library_actions = QHBoxLayout()
         library_actions.setSpacing(8)
-        self.favorite_button = QPushButton("♡ 喜欢")
-        self.favorite_button.setObjectName("GhostButton")
-        self.favorite_button.setCheckable(True)
-        self.favorite_button.setCursor(Qt.PointingHandCursor)
-        self.favorite_button.setToolTip("喜欢或取消喜欢当前歌曲")
-        self.favorite_button.toggled.connect(self._on_favorite_toggled)
         self.cover_button = QPushButton("更换封面")
         self.cover_button.setObjectName("GhostButton")
         self.cover_button.setCursor(Qt.PointingHandCursor)
         self.cover_button.clicked.connect(self._choose_cover)
-        library_actions.addWidget(self.favorite_button)
         library_actions.addWidget(self.cover_button)
         library_actions.addStretch(1)
         layout.addLayout(library_actions)
@@ -650,9 +667,19 @@ class MainWindow(QMainWindow):
         row.setSpacing(20)
 
         self.album_tile = MediaTile()
+        self.lyrics_narrow = LyricsNarrowTile()
+        self.lyrics_narrow.view.set_kaomoji_dwell(self._lyrics_dwell_ms)
+        self.lyrics_narrow.back_requested.connect(self._show_album_from_lyrics)
+        self.album_stack = QStackedWidget()
+        self.album_stack.setObjectName("AlbumColumnStack")
+        self.album_stack.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.album_stack.addWidget(self.album_tile)
+        self.album_stack.addWidget(self.lyrics_narrow)
+        self.album_stack.setCurrentWidget(self.album_tile)
         self.source_tile = HeadphoneTile()
         self.target_tile = HeadphoneTile()
-        for tile in (self.album_tile, self.source_tile, self.target_tile):
+        row.addWidget(self.album_stack, 1)
+        for tile in (self.source_tile, self.target_tile):
             tile.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
             row.addWidget(tile, 1)
         self.album_tile.image_clicked.connect(self._toggle_lyrics_view)
@@ -730,6 +757,11 @@ class MainWindow(QMainWindow):
         self.next_button.setCursor(Qt.PointingHandCursor)
         self.next_button.clicked.connect(self._next_track)
         controls.addWidget(self.next_button)
+
+        self.favorite_button = FavoriteHeartButton()
+        self.favorite_button.setToolTip("喜欢或取消喜欢当前歌曲")
+        self.favorite_button.toggled.connect(self._on_favorite_toggled)
+        controls.addWidget(self.favorite_button)
 
         self.time_label = QLabel("00:00 / 00:00")
         self.time_label.setObjectName("TimeLabel")
@@ -1034,6 +1066,10 @@ class MainWindow(QMainWindow):
             self._load_track(track.id, autoplay=False)
         else:
             self._clear_current_track_ui()
+        if self._relocation_result.changed:
+            self._set_status(
+                f"已自动找回 {self._relocation_result.changed} 首移动到新位置的歌曲"
+            )
 
     def _valid_headphone_id(self, value) -> int | None:
         if value is None or value == "":
@@ -1308,7 +1344,7 @@ class MainWindow(QMainWindow):
         self.favorite_button.blockSignals(True)
         self.favorite_button.setEnabled(has_track)
         self.favorite_button.setChecked(favorite)
-        self.favorite_button.setText("♥ 已喜欢" if favorite else "♡ 喜欢")
+        self.favorite_button.setAccessibleName("取消喜欢当前歌曲" if favorite else "喜欢当前歌曲")
         self.favorite_button.blockSignals(False)
         if hasattr(self, "cover_button"):
             self.cover_button.setEnabled(has_track)
@@ -1975,6 +2011,7 @@ class MainWindow(QMainWindow):
         if page == "plugins":
             self.plugin_workspace.set_audio_fx(self._audio_fx)
             self._set_status("插件：Crossfeed、场景混响、器材模拟；环境声即将推出")
+        self._sync_lyrics_presentation()
 
     def _set_plugin_mode(self, enabled: bool) -> None:
         if not hasattr(self, "content_stack") or not hasattr(self, "plugin_workspace"):
@@ -2522,7 +2559,8 @@ class MainWindow(QMainWindow):
                 self.timeline.set_playhead(position)
                 self._update_time_ui()
             if self._lyrics_visible:
-                self.lyrics_view.set_position(position)
+                for view in self._lyrics_views():
+                    view.set_position(position)
             if (
                 self.player.finished
                 and not self._finished_handled
@@ -3025,6 +3063,8 @@ class MainWindow(QMainWindow):
         self.next_button.setIcon(
             make_transport_icon("next", COLORS.get("transport", COLORS["light_accent"]))
         )
+        if hasattr(self, "immersive_page"):
+            self.immersive_page.refresh_icons(self.player.playing)
         self._update_play_button()
 
     def _update_play_button(self) -> None:
@@ -3034,6 +3074,8 @@ class MainWindow(QMainWindow):
                 COLORS["accent_text"],
             )
         )
+        if hasattr(self, "immersive_page"):
+            self.immersive_page.refresh_icons(self.player.playing)
 
     def _update_time_ui(self) -> None:
         duration = (
@@ -3061,7 +3103,9 @@ class MainWindow(QMainWindow):
             self._current_result is not None and not self._render_pending
         ) or live_old
         has_device = self._device is not None
-        self.play_button.setEnabled(ready and has_device)
+        play_enabled = bool(ready and has_device)
+        has_neighbors = bool(self._queue_ids) and has_track
+        self.play_button.setEnabled(play_enabled)
         self.ab_button.setEnabled(
             ready
             and self._current_result is not None
@@ -3073,8 +3117,12 @@ class MainWindow(QMainWindow):
                 )
             )
         )
-        self.prev_button.setEnabled(bool(self._queue_ids) and has_track)
-        self.next_button.setEnabled(bool(self._queue_ids) and has_track)
+        self.prev_button.setEnabled(has_neighbors)
+        self.next_button.setEnabled(has_neighbors)
+        if hasattr(self, "immersive_page"):
+            self.immersive_page.set_enabled(
+                play=play_enabled, previous=has_neighbors, following=has_neighbors
+            )
         self.remove_track_button.setEnabled(has_track)
         self.source_combo.setEnabled(has_track)
         self.target_combo.setEnabled(has_track and bool(self._segments))
@@ -3268,18 +3316,70 @@ class MainWindow(QMainWindow):
     def _toggle_lyrics_view(self, _checked: bool = False) -> None:
         if self._lyrics_visible:
             self._show_album_from_lyrics()
-        else:
-            self._lyrics_visible = True
-            self._reload_lyrics()
-            self.stage_stack.setCurrentWidget(self.lyrics_view)
-            self.lyrics_view.setFocus(Qt.FocusReason.MouseFocusReason)
+            return
+        self._lyrics_visible = True
+        self._reload_lyrics()
+        self._sync_lyrics_presentation()
+        target = (
+            self.lyrics_narrow.view
+            if self._lyrics_mode == "compact"
+            else (
+                self.immersive_page.view
+                if self._lyrics_mode == "immersive"
+                else self.lyrics_view
+            )
+        )
+        target.setFocus(Qt.FocusReason.MouseFocusReason)
 
     def _show_album_from_lyrics(self) -> None:
         self._lyrics_visible = False
-        if hasattr(self, "stage_stack"):
-            self.stage_stack.setCurrentWidget(self._stage_tiles)
+        self._sync_lyrics_presentation()
         if hasattr(self, "album_tile"):
             self.album_tile.card.setFocus(Qt.FocusReason.MouseFocusReason)
+
+    def _lyrics_views(self) -> list[LyricsView]:
+        views: list[LyricsView] = []
+        if hasattr(self, "lyrics_view"):
+            views.append(self.lyrics_view)
+        if hasattr(self, "lyrics_narrow"):
+            views.append(self.lyrics_narrow.view)
+        if hasattr(self, "immersive_page"):
+            views.append(self.immersive_page.view)
+        return views
+
+    def _sync_lyrics_presentation(self) -> None:
+        if not all(
+            hasattr(self, name)
+            for name in ("stage_stack", "album_stack", "immersive_page", "topbar")
+        ):
+            return
+        active = bool(self._lyrics_visible and self._current_page == "player")
+        mode = self._lyrics_mode
+        immersive = bool(active and mode == "immersive")
+        self._lyrics_immersive_active = immersive
+        self.topbar.setVisible(not immersive)
+        if not active:
+            self.album_stack.setCurrentWidget(self.album_tile)
+            self.stage_stack.setCurrentWidget(self._stage_tiles)
+            if (
+                self._current_page == "player"
+                and self.content_stack.currentWidget() is self.immersive_page
+            ):
+                self.content_stack.setCurrentWidget(self.player_page)
+            return
+        if mode == "immersive":
+            self.album_stack.setCurrentWidget(self.album_tile)
+            self.stage_stack.setCurrentWidget(self._stage_tiles)
+            self.content_stack.setCurrentWidget(self.immersive_page)
+            return
+        if self.content_stack.currentWidget() is self.immersive_page:
+            self.content_stack.setCurrentWidget(self.player_page)
+        if mode == "compact":
+            self.stage_stack.setCurrentWidget(self._stage_tiles)
+            self.album_stack.setCurrentWidget(self.lyrics_narrow)
+        else:
+            self.album_stack.setCurrentWidget(self.album_tile)
+            self.stage_stack.setCurrentWidget(self.lyrics_view)
 
     def _reload_lyrics(self) -> None:
         if not hasattr(self, "lyrics_view"):
@@ -3287,17 +3387,25 @@ class MainWindow(QMainWindow):
         track = self._current_track
         resolved = self.lyrics_manager.resolve(track) if track is not None else None
         self._resolved_lyrics = resolved
-        self.lyrics_view.set_content(
-            resolved,
-            track_id=track.id if track is not None else None,
-            title=track.title if track is not None else "",
-            artist=track.artist if track is not None else "",
-            cover_path=self._track_cover_path(track) if track is not None else None,
-            dwell_ms=self._lyrics_dwell_ms,
-        )
+        title = track.title if track is not None else ""
+        artist = track.artist if track is not None else ""
+        track_id = track.id if track is not None else None
+        cover_path = self._track_cover_path(track) if track is not None else None
+        for view in self._lyrics_views():
+            view.set_content(
+                resolved,
+                track_id=track_id,
+                title=title,
+                artist=artist,
+                cover_path=cover_path,
+                dwell_ms=self._lyrics_dwell_ms,
+            )
+        if hasattr(self, "lyrics_narrow"):
+            self.lyrics_narrow.set_track(title, artist)
         if track is not None:
             position = self.player.position_ms if self.player.ready else self._playhead_ms
-            self.lyrics_view.set_position(position)
+            for view in self._lyrics_views():
+                view.set_position(position)
 
     def _on_lyrics_changed(self, track_id: int) -> None:
         if self._current_track is not None and self._current_track.id == int(track_id):
@@ -3640,6 +3748,7 @@ class MainWindow(QMainWindow):
             prefetch_previous=self._prefetch_previous,
             prefetch_next=self._prefetch_next,
             kaomoji_dwell_ms=self._lyrics_dwell_ms,
+            lyrics_display_mode=self._lyrics_mode,
             lyrics_manager=self.lyrics_manager,
             tracks=self._all_tracks,
             current_track_id=self._current_track.id if self._current_track is not None else None,
@@ -3708,8 +3817,16 @@ class MainWindow(QMainWindow):
             KAOMOJI_DWELL_MIN_MS, min(KAOMOJI_DWELL_MAX_MS, int(dwell_ms))
         )
         self.settings.setValue("lyrics/kaomoji_dwell_ms", self._lyrics_dwell_ms)
+        requested_mode = dialog.lyrics_display_mode()
+        self._lyrics_mode = (
+            requested_mode
+            if requested_mode in {"compact", "standard", "immersive"}
+            else "compact"
+        )
+        self.settings.setValue("lyrics/display_mode", self._lyrics_mode)
         self.settings.sync()
-        self.lyrics_view.set_kaomoji_dwell(self._lyrics_dwell_ms)
+        for view in self._lyrics_views():
+            view.set_kaomoji_dwell(self._lyrics_dwell_ms)
         self._reload_lyrics()
         self.update()
         self._set_status("设置已应用")
@@ -4313,8 +4430,8 @@ class MainWindow(QMainWindow):
         self.settings.setValue("ui/sidebar_visible", self._sidebar_expanded)
         self.settings.sync()
         self._timer.stop()
-        if hasattr(self, "lyrics_view"):
-            self.lyrics_view.stop_animation()
+        for view in self._lyrics_views():
+            view.stop_animation()
         self._latest_job_id += 1
         self.prefetch_controller.cancel()
         try:

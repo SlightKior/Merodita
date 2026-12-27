@@ -488,6 +488,113 @@ class Repository:
         )
         self.connection.commit()
 
+    def update_track_path(self, track_id: int, path: Path | str) -> None:
+        absolute = str(Path(path).absolute())
+        self.connection.execute(
+            "UPDATE tracks SET path = ?, path_key = ? WHERE id = ?",
+            (absolute, _path_key(absolute), int(track_id)),
+        )
+        self.connection.commit()
+
+    def merge_duplicate_track(self, duplicate_id: int, kept_id: int) -> bool:
+        """Fold a stale duplicate row into the row that owns the real file.
+
+        Favorites, play counts, playlist membership, the newest scene and the
+        newest custom lyrics are preserved before the duplicate is removed.
+        """
+
+        if int(duplicate_id) == int(kept_id):
+            return False
+        duplicate = self.get_track(duplicate_id)
+        kept = self.get_track(kept_id)
+        if duplicate is None or kept is None:
+            return False
+        connection = self.connection
+        with connection:
+            connection.execute(
+                "UPDATE tracks SET favorite = ?, play_count = ? WHERE id = ?",
+                (
+                    1 if duplicate.favorite or kept.favorite else 0,
+                    int(duplicate.play_count) + int(kept.play_count),
+                    int(kept_id),
+                ),
+            )
+            memberships = connection.execute(
+                "SELECT playlist_id, position FROM playlist_tracks WHERE track_id = ?",
+                (int(duplicate_id),),
+            ).fetchall()
+            for membership in memberships:
+                connection.execute(
+                    "INSERT OR IGNORE INTO playlist_tracks(playlist_id, track_id, position) "
+                    "VALUES (?, ?, ?)",
+                    (
+                        int(membership["playlist_id"]),
+                        int(kept_id),
+                        int(membership["position"]),
+                    ),
+                )
+            connection.execute(
+                "DELETE FROM playlist_tracks WHERE track_id = ?", (int(duplicate_id),)
+            )
+
+            kept_scene = connection.execute(
+                "SELECT id, updated_at FROM scenes WHERE track_id = ?", (int(kept_id),)
+            ).fetchone()
+            duplicate_scene = connection.execute(
+                "SELECT id, updated_at FROM scenes WHERE track_id = ?", (int(duplicate_id),)
+            ).fetchone()
+            if duplicate_scene is not None:
+                if kept_scene is None:
+                    connection.execute(
+                        "UPDATE scenes SET track_id = ? WHERE id = ?",
+                        (int(kept_id), int(duplicate_scene["id"])),
+                    )
+                elif str(duplicate_scene["updated_at"] or "") >= str(
+                    kept_scene["updated_at"] or ""
+                ):
+                    connection.execute(
+                        "DELETE FROM scenes WHERE id = ?", (int(kept_scene["id"]),)
+                    )
+                    connection.execute(
+                        "UPDATE scenes SET track_id = ? WHERE id = ?",
+                        (int(kept_id), int(duplicate_scene["id"])),
+                    )
+                else:
+                    connection.execute(
+                        "DELETE FROM scenes WHERE id = ?", (int(duplicate_scene["id"]),)
+                    )
+
+            kept_lyrics = connection.execute(
+                "SELECT track_id, updated_at FROM track_lyrics WHERE track_id = ?",
+                (int(kept_id),),
+            ).fetchone()
+            duplicate_lyrics = connection.execute(
+                "SELECT track_id, updated_at FROM track_lyrics WHERE track_id = ?",
+                (int(duplicate_id),),
+            ).fetchone()
+            if duplicate_lyrics is not None:
+                if kept_lyrics is None:
+                    connection.execute(
+                        "UPDATE track_lyrics SET track_id = ? WHERE track_id = ?",
+                        (int(kept_id), int(duplicate_id)),
+                    )
+                elif str(duplicate_lyrics["updated_at"] or "") >= str(
+                    kept_lyrics["updated_at"] or ""
+                ):
+                    connection.execute(
+                        "DELETE FROM track_lyrics WHERE track_id = ?", (int(kept_id),)
+                    )
+                    connection.execute(
+                        "UPDATE track_lyrics SET track_id = ? WHERE track_id = ?",
+                        (int(kept_id), int(duplicate_id)),
+                    )
+                else:
+                    connection.execute(
+                        "DELETE FROM track_lyrics WHERE track_id = ?", (int(duplicate_id),)
+                    )
+            connection.execute("DELETE FROM tracks WHERE id = ?", (int(duplicate_id),))
+        return True
+
     def delete_track(self, track_id: int) -> None:
         self.connection.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
         self.connection.commit()

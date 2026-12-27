@@ -46,11 +46,15 @@ class LyricsSettingsPanel(QWidget):
         tracks: list | None = None,
         current_track_id: int | None = None,
         dwell_ms: int = KAOMOJI_DWELL_DEFAULT_MS,
+        display_mode: str = "compact",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("LyricsSettingsPanel")
         self.setMaximumWidth(920)
+        self._display_mode = (
+            display_mode if display_mode in {"compact", "standard", "immersive"} else "compact"
+        )
         self._manager = manager
         self._tracks = sorted(
             list(tracks or []),
@@ -91,6 +95,22 @@ class LyricsSettingsPanel(QWidget):
         display_title.setObjectName("SideTitle")
         display_row.addWidget(display_title)
         display_row.addStretch(1)
+        mode_label = QLabel("显示模式")
+        mode_label.setObjectName("PluginFieldLabel")
+        display_row.addWidget(mode_label)
+        self.mode_combo = QComboBox()
+        self.mode_combo.setObjectName("LyricsModeCombo")
+        self.mode_combo.addItem("精简  封面窄列", "compact")
+        self.mode_combo.addItem("标准  全舞台歌词", "standard")
+        self.mode_combo.addItem("沉浸  仅播放按键", "immersive")
+        self.mode_combo.setCurrentIndex(max(0, self.mode_combo.findData(self._display_mode)))
+        self.mode_combo.setMinimumWidth(168)
+        self.mode_combo.setToolTip(
+            "精简：歌词只替换专辑封面一列；标准：替换整个主舞台；沉浸：铺满窗口，仅保留播放按键"
+        )
+        self.mode_combo.setAccessibleName("歌词显示模式")
+        style_combo_popup(self.mode_combo)
+        display_row.addWidget(self.mode_combo)
         dwell_label = QLabel("荒原颜文字停留")
         dwell_label.setObjectName("PluginFieldLabel")
         display_row.addWidget(dwell_label)
@@ -115,7 +135,9 @@ class LyricsSettingsPanel(QWidget):
         display_row.addWidget(self.dwell_spin)
         display_layout.addLayout(display_row)
         dwell_note = QLabel(
-            "没有歌词时显示“这里是一片歌词的荒原”，下面的颜文字按给定列表顺序缓慢滚动。"
+            "精简只替换专辑封面一列，耳机图片和频响曲线保留；标准使用整个主舞台；"
+            "沉浸铺满窗口，仅保留上一首、播放和下一首，按 Esc 退出。"
+            "无歌词时只显示荒原文字和轮播颜文字。"
         )
         dwell_note.setObjectName("DialogMuted")
         dwell_note.setWordWrap(True)
@@ -403,6 +425,9 @@ class LyricsSettingsPanel(QWidget):
 
     def dwell_ms(self) -> int:
         return int(round(self.dwell_spin.value() * 1000.0))
+
+    def display_mode(self) -> str:
+        return str(self.mode_combo.currentData() or "compact")
 
     def save_current(self) -> bool:
         if self._manager is None or self._track is None:

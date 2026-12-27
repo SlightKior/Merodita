@@ -382,9 +382,9 @@ QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: @muted;
 QSlider::handle:horizontal { background: @accent; }
 QWidget#TopBar QPushButton#WindowCloseButton:hover { color: white; background: #AB475C; }
 QPlainTextEdit#LyricsEditor {
-    background: rgba(222,230,255,18);
+    background: transparent;
     color: @ink;
-    border: 1px solid rgba(222,230,255,26);
+    border: 1px solid rgba(222,230,255,40);
 }
 QPlainTextEdit#LyricsEditor:focus { border-color: @accent; }
 QPlainTextEdit#LyricsEditor { selection-background-color: @accent; selection-color: @base; }
@@ -476,7 +476,7 @@ QPushButton#PluginCard:checked { background: rgba(255,255,255,235); border: 2px 
 QFrame#DeviceCard { background: rgba(255,255,255,140); border: 2px solid rgba(255,255,255,140); }
 QFrame#DeviceCard[selected="true"] { background: rgba(255,255,255,235); border-color: @accent; }
 QPlainTextEdit#LyricsEditor {
-    background: rgba(255,255,255,170); color: @ink; border: 1px solid rgba(255,255,255,140);
+    background: transparent; color: @ink; border: 1px solid rgba(63,78,104,55);
 }
 QSpinBox#DeviceCardSpin, QSpinBox#DeviceIntensitySpin, QSpinBox#DeviceGlobalSpin {
     background: rgba(255,255,255,180); border: 1px solid rgba(255,255,255,120); color: @ink;
@@ -1249,7 +1249,8 @@ QLabel#DeviceCreativeBadge {
     padding: 4px 8px; font-size: 11px;
 }
 QCheckBox#DeviceBypass { color: #A9C0DA; font-size: 10px; spacing: 3px; }
-QWidget#StageStack, QWidget#StageTiles { background: transparent; border: none; }
+QWidget#StageStack, QWidget#StageTiles, QWidget#AlbumColumnStack { background: transparent; border: none; }
+QWidget#LyricsSettingsViewport, QWidget#LyricsSettingsPanel { background: transparent; border: none; }
 QSpinBox#DeviceCardSpin, QSpinBox#DeviceIntensitySpin, QSpinBox#DeviceGlobalSpin {
     padding: 1px 2px;
     min-height: 17px;
@@ -1257,7 +1258,7 @@ QSpinBox#DeviceCardSpin, QSpinBox#DeviceIntensitySpin, QSpinBox#DeviceGlobalSpin
     font-size: 11px;
 }
 QPlainTextEdit#LyricsEditor {
-    background: #0F2236;
+    background: transparent;
     color: #F4F8FC;
     border: 1px solid #2D5A7C;
     border-radius: 10px;
@@ -1267,4 +1268,18 @@ QPlainTextEdit#LyricsEditor {
 }
 QPlainTextEdit#LyricsEditor:focus { border-color: #7C9CC0; }
 QScrollArea#LyricsSettingsScroll { background: transparent; border: none; }
+QWidget#ImmersiveLyricsPage { background: transparent; border: none; }
+QPushButton#ImmersiveTransportButton {
+    background: transparent; border: none; border-radius: 23px; padding: 0px;
+}
+QPushButton#ImmersiveTransportButton:hover { background: #2D5A7C; }
+QPushButton#ImmersivePlayButton {
+    background: #7C9CC0; border: none; border-radius: 31px; padding: 0px;
+}
+QPushButton#ImmersivePlayButton:hover { background: #93B0D0; }
+QPushButton#ImmersivePlayButton:disabled { background: #3A6BAA; }
+QPushButton#ImmersiveExitButton {
+    background: transparent; border: none; color: #A9C0DA; padding: 4px 10px;
+}
+QPushButton#ImmersiveExitButton:hover { color: #F4F8FC; }
 """

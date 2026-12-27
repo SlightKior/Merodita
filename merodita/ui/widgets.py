@@ -190,44 +190,122 @@ def track_heart_rect(rect: QRectF) -> QRectF:
     return QRectF(rect.x() + 4, rect.center().y() - 16, 32, 32)
 
 
+HEART_RED = "#FF3B5C"
+
+
 def _heart_path(center: QPointF, size: float) -> QPainterPath:
+    """A balanced rounded heart with a clear notch and soft bottom point."""
+
     radius = size / 2.0
+    cx, cy = center.x(), center.y()
     path = QPainterPath()
-    path.moveTo(center.x(), center.y() + radius * 0.9)
+    path.moveTo(cx, cy + radius * 0.92)
     path.cubicTo(
-        center.x() - radius * 1.3,
-        center.y() + radius * 0.1,
-        center.x() - radius * 1.1,
-        center.y() - radius * 0.9,
-        center.x() - radius * 0.45,
-        center.y() - radius * 0.9,
+        cx - radius * 0.28,
+        cy + radius * 0.68,
+        cx - radius * 1.05,
+        cy + radius * 0.18,
+        cx - radius * 1.05,
+        cy - radius * 0.30,
     )
     path.cubicTo(
-        center.x() - radius * 0.15,
-        center.y() - radius * 0.9,
-        center.x(),
-        center.y() - radius * 0.6,
-        center.x(),
-        center.y() - radius * 0.38,
+        cx - radius * 1.05,
+        cy - radius * 0.72,
+        cx - radius * 0.62,
+        cy - radius * 0.94,
+        cx - radius * 0.30,
+        cy - radius * 0.78,
     )
     path.cubicTo(
-        center.x(),
-        center.y() - radius * 0.6,
-        center.x() + radius * 0.15,
-        center.y() - radius * 0.9,
-        center.x() + radius * 0.45,
-        center.y() - radius * 0.9,
+        cx - radius * 0.12,
+        cy - radius * 0.68,
+        cx - radius * 0.03,
+        cy - radius * 0.54,
+        cx,
+        cy - radius * 0.34,
     )
     path.cubicTo(
-        center.x() + radius * 1.1,
-        center.y() - radius * 0.9,
-        center.x() + radius * 1.3,
-        center.y() + radius * 0.1,
-        center.x(),
-        center.y() + radius * 0.9,
+        cx + radius * 0.03,
+        cy - radius * 0.54,
+        cx + radius * 0.12,
+        cy - radius * 0.68,
+        cx + radius * 0.30,
+        cy - radius * 0.78,
+    )
+    path.cubicTo(
+        cx + radius * 0.62,
+        cy - radius * 0.94,
+        cx + radius * 1.05,
+        cy - radius * 0.72,
+        cx + radius * 1.05,
+        cy - radius * 0.30,
+    )
+    path.cubicTo(
+        cx + radius * 1.05,
+        cy + radius * 0.18,
+        cx + radius * 0.28,
+        cy + radius * 0.68,
+        cx,
+        cy + radius * 0.92,
     )
     path.closeSubpath()
     return path
+
+
+class FavoriteHeartButton(QPushButton):
+    """NetEase-style vector heart: muted outline, solid red when liked."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("FavoriteHeartButton")
+        self.setCheckable(True)
+        self.setFlat(True)
+        self.setFixedSize(36, 36)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAccessibleName("喜欢当前歌曲")
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        center = QPointF(self.width() / 2.0, self.height() / 2.0)
+        enabled = self.isEnabled()
+        if enabled and self.underMouse():
+            hover = QColor(COLORS["accent"])
+            hover.setAlpha(32)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(hover)
+            painter.drawEllipse(center, self.width() / 2.0 - 2.0, self.height() / 2.0 - 2.0)
+        if self.hasFocus():
+            focus = QColor(COLORS["accent"])
+            focus.setAlpha(150)
+            painter.setPen(QPen(focus, 1.1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(center, self.width() / 2.0 - 3.0, self.height() / 2.0 - 3.0)
+        heart = _heart_path(center, 20.0)
+        if self.isChecked():
+            color = QColor(HEART_RED if enabled else COLORS["disabled_text"])
+            if not enabled:
+                color.setAlpha(140)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            painter.drawPath(heart)
+        else:
+            if not enabled:
+                color = QColor(COLORS["disabled_text"])
+            elif self.underMouse():
+                color = QColor(COLORS["accent_hover"])
+            else:
+                color = QColor(COLORS["text_muted"])
+            pen = QPen(color, 1.8)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPath(heart)
+        painter.end()
 
 
 class TrackRowDelegate(QStyledItemDelegate):
@@ -303,10 +381,13 @@ class TrackRowDelegate(QStyledItemDelegate):
         heart_center = heart_rect.center()
         heart = _heart_path(heart_center, 15.0)
         if favorite:
-            painter.setPen(QPen(QColor("#FF5C7A"), 1.2))
-            painter.setBrush(QColor("#FF5C7A"))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(HEART_RED))
         else:
-            painter.setPen(QPen(QColor(COLORS["text_muted"]), 1.6))
+            pen = QPen(QColor(COLORS["text_muted"]), 1.7)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
             painter.setBrush(Qt.NoBrush)
         painter.drawPath(heart)
 
