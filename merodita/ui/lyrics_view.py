@@ -38,6 +38,7 @@ from ..lyrics import (
     LyricsDocument,
     ResolvedLyrics,
 )
+from .micro_motion import PaintFade
 from .theme import COLORS
 from .widgets import (
     ElidedLabel,
@@ -79,6 +80,9 @@ class LyricsView(QWidget):
         self, parent: QWidget | None = None, *, presentation: str = "standard"
     ) -> None:
         super().__init__(parent)
+        self.background_fade = PaintFade(self, 500)
+        self.artwork_fade = PaintFade(self, 320)
+        self._scaled_cover_cache = {}
         self._presentation = (
             presentation if presentation in {"compact", "standard", "immersive"} else "standard"
         )
@@ -190,6 +194,7 @@ class LyricsView(QWidget):
         self._track_id = track_id
         cover_path = cover_path or ""
         if cover_path != self._cover_path:
+            self._scaled_cover_cache.clear()
             self._cover_path = cover_path
             self._cover = QPixmap(cover_path) if cover_path else None
             if self._cover is not None and self._cover.isNull():
@@ -350,6 +355,8 @@ class LyricsView(QWidget):
         self._sync_timer()
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self.background_fade.clear()
+        self.artwork_fade.clear()
         self._timer.stop()
         if self._browse_index is not None:
             self._browse_index = None
@@ -361,6 +368,24 @@ class LyricsView(QWidget):
         self._timer.stop()
 
     def _paint_background(self, painter: QPainter) -> None:
+        self._paint_background_base(painter)
+        self.background_fade.draw(painter)
+
+    def _scaled_cover(self, layer, size):
+        ratio = self.devicePixelRatioF()
+        key = (size, ratio)
+        cached = self._scaled_cover_cache.get(layer)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        pixmap = self._cover.scaled(
+            size * ratio, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        pixmap.setDevicePixelRatio(ratio)
+        self._scaled_cover_cache[layer] = (key, pixmap)
+        return pixmap
+
+    def _paint_background_base(self, painter: QPainter) -> None:
         """Compact lyrics are frameless; standard/immersive use full-bleed art."""
 
         if self._presentation == "compact":
@@ -371,15 +396,12 @@ class LyricsView(QWidget):
         base = QColor(COLORS["topbar"])
         painter.fillRect(rect, base)
         if self._cover is not None:
-            scaled = self._cover.scaled(
-                rect.size().toSize(),
-                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation,
-            )
+            scaled = self._scaled_cover("background", rect.size().toSize())
+            logical = scaled.deviceIndependentSize()
             painter.setOpacity(0.62 if self._presentation == "immersive" else 0.48)
             painter.drawPixmap(
-                round(rect.center().x() - scaled.width() / 2.0),
-                round(rect.center().y() - scaled.height() / 2.0),
+                round(rect.center().x() - logical.width() / 2.0),
+                round(rect.center().y() - logical.height() / 2.0),
                 scaled,
             )
             painter.setOpacity(1.0)
@@ -427,23 +449,81 @@ class LyricsView(QWidget):
         )
         return art_rect, lyrics_rect
 
+    def capture_track_fades(self):
+        rect, _ = self._content_geometry()
+        self.background_fade.capture(self._paint_background_base)
+        if rect is not None:
+            self.artwork_fade.capture(lambda painter: self._paint_artwork_base(painter, rect))
+        return self.background_fade, self.artwork_fade
+
     def _paint_artwork(self, painter: QPainter, rect: QRectF) -> None:
+        self._paint_artwork_base(painter, rect)
+        self.artwork_fade.draw(painter)
+
+    def _paint_artwork_base(self, painter: QPainter, rect: QRectF) -> None:
         if self._cover is None:
             return
         painter.save()
         clip = QPainterPath()
         clip.addRoundedRect(rect, 12.0, 12.0)
         painter.setClipPath(clip)
-        scaled = self._cover.scaled(
-            rect.size().toSize(),
-            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-            Qt.TransformationMode.SmoothTransformation,
-        )
+        scaled = self._scaled_cover("artwork", rect.size().toSize())
+        logical = scaled.deviceIndependentSize()
         painter.drawPixmap(
-            round(rect.center().x() - scaled.width() / 2.0),
-            round(rect.center().y() - scaled.height() / 2.0),
+            round(rect.center().x() - logical.width() / 2.0),
+            round(rect.center().y() - logical.height() / 2.0),
             scaled,
         )
+        painter.restore()
+
+    def transition_artwork_rect(self) -> QRectF | None:
+        """Target artwork rect for the shared-cover transition (view coords)."""
+
+        if self._cover is None:
+            return None
+        art, _content = self._content_geometry()
+        return QRectF(art) if art is not None else None
+
+    def transition_artwork_radius(self) -> float:
+        return 12.0
+
+    def transition_revision(self) -> tuple:
+        """Cheap state fingerprint used to refresh transition snapshots only on change."""
+
+        return (
+            self._signature,
+            self._current_index,
+            round(float(self._visual_index), 4),
+            self._browse_index,
+            round(float(self._content_alpha), 4),
+            self._kaomoji_index,
+            self._kaomoji_from,
+            self._kaomoji_to,
+            self._kaomoji_transition_started is not None,
+            self._plain_scroll,
+        )
+
+    def paint_transition_background(self, painter: QPainter) -> None:
+        """Paint only the full-bleed background layer used by a motion snapshot."""
+
+        self._paint_background_base(painter)
+
+    def paint_transition_foreground(self, painter: QPainter) -> None:
+        """Paint lyrics/header without background or the shared artwork."""
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        outer = QRectF(self.rect())
+        self._paint_header(painter, outer)
+        _art_rect, content = self._content_geometry()
+        painter.setOpacity(1.0)
+        if not self._lines:
+            self._paint_empty(painter, content)
+        elif self._timed:
+            self._paint_timed(painter, content)
+        else:
+            self._paint_plain(painter, content)
         painter.restore()
 
     def _paint_header(self, painter: QPainter, rect: QRectF) -> None:

@@ -13,6 +13,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QFontMetrics,
+    QImage,
     QIcon,
     QImageReader,
     QPainter,
@@ -43,6 +44,7 @@ from ..audio_io import WaveformData
 from ..curves import CurveData
 from ..models import SegmentDraft, Track
 from ..timeline import format_timecode
+from .micro_motion import PaintAnimation, PaintFade
 from .track_thumbnails import TrackThumbnails
 from .theme import COLORS, is_light_theme, segment_color
 
@@ -266,6 +268,24 @@ class FavoriteHeartButton(QPushButton):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAccessibleName("喜欢当前歌曲")
+        self._feedback = PaintAnimation(self)
+        self._feedback_favorite = False
+
+    def animate_feedback(self, favorite):
+        scale = self._feedback.scale()
+        self._feedback_favorite = favorite
+        keys = [(0.0, scale), (0.25, 0.92), (0.58, 1.16), (1.0, 1.0)]
+        if not favorite:
+            keys = [(0.0, scale), (0.40, 0.90), (1.0, 1.0)]
+        self._feedback.run(240 if favorite else 170, keys)
+
+    def clear_feedback(self):
+        self._feedback.stop()
+        self.update()
+
+    def hideEvent(self, event):
+        self.clear_feedback()
+        super().hideEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
         del event
@@ -285,7 +305,7 @@ class FavoriteHeartButton(QPushButton):
             painter.setPen(QPen(focus, 1.1))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(center, self.width() / 2.0 - 3.0, self.height() / 2.0 - 3.0)
-        heart = _heart_path(center, 20.0)
+        heart = _heart_path(center, 20.0 * self._feedback.scale())
         if self.isChecked():
             color = QColor(HEART_RED if enabled else COLORS["disabled_text"])
             if not enabled:
@@ -300,6 +320,15 @@ class FavoriteHeartButton(QPushButton):
                 color = QColor(COLORS["accent_hover"])
             else:
                 color = QColor(COLORS["text_muted"])
+            if (enabled and not self._feedback_favorite
+                    and self._feedback.state() == self._feedback.State.Running):
+                fraction = 1.0 - self._feedback.currentTime() / self._feedback.duration()
+                accent = QColor(COLORS["text"])
+                color = QColor.fromRgbF(
+                    color.redF() + fraction * (accent.redF() - color.redF()),
+                    color.greenF() + fraction * (accent.greenF() - color.greenF()),
+                    color.blueF() + fraction * (accent.blueF() - color.blueF()),
+                )
             pen = QPen(color, 1.8)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -453,6 +482,37 @@ class NetEasePlayButton(QPushButton):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAccessibleName("播放或暂停")
         self.setToolTip("播放或暂停")
+        self._feedback = PaintAnimation(self)
+        self._feedback_enabled = False
+        self.pressed.connect(self._press_feedback)
+        self.released.connect(self._release_feedback)
+
+    def set_feedback_enabled(self, enabled):
+        self._feedback_enabled = enabled
+        if not enabled:
+            self._feedback.stop()
+            self.update()
+
+    def _press_feedback(self):
+        if self._feedback_enabled:
+            self._feedback.run(65, [(0.0, self._visual_scale()), (1.0, 0.94)])
+
+    def _release_feedback(self):
+        if self._feedback_enabled:
+            scale = float(self._feedback.currentValue())
+            if scale > 0.97:
+                self._feedback.run(125, [(0.0, scale), (0.35, 0.94), (1.0, 1.0)])
+            else:
+                self._feedback.run(95, [(0.0, scale), (1.0, 1.0)])
+
+    def _visual_scale(self):
+        if self._feedback.state() == self._feedback.State.Running:
+            return self._feedback.scale()
+        return 0.94 if self._feedback_enabled and self.isDown() else 1.0
+
+    def hideEvent(self, event):
+        self._feedback.stop()
+        super().hideEvent(event)
 
     def set_playing(self, playing: bool) -> None:
         playing = bool(playing)
@@ -472,6 +532,10 @@ class NetEasePlayButton(QPushButton):
             fill = QColor(COLORS["accent"])
         else:
             fill = QColor(COLORS["disabled_border"])
+        painter.translate(center)
+        scale = self._visual_scale()
+        painter.scale(scale, scale)
+        painter.translate(-center)
         radius = min(self.width(), self.height()) / 2.0 - 1.0
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(fill)
@@ -1055,6 +1119,7 @@ class ImageCard(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self.track_fade = PaintFade(self, 320)
         self._kind = kind
         self._placeholder = placeholder
         self._pixmap: QPixmap | None = None
@@ -1139,14 +1204,28 @@ class ImageCard(QWidget):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
+        self._paint_card(painter)
+        self.track_fade.draw(painter)
+        painter.end()
+
+    def paint_cover_fade_frame(self, painter):
+        painter.setRenderHint(QPainter.Antialiasing)
+        self._paint_card(painter)
+
+    def hideEvent(self, event):
+        self.track_fade.clear()
+        super().hideEvent(event)
+
+    def _paint_card(self, painter: QPainter, *, include_cover: bool = True) -> None:
+        """Paint the card; transition snapshots may omit only the cover photo."""
+
         width, height = self.width(), self.height()
         if width < 80 or height < 100:
             return
         card = self._card_rect()
 
         if COLORS.get("mist"):
-            self._paint_mist_card(painter, card)
-            painter.end()
+            self._paint_mist_card(painter, card, include_cover=include_cover)
             return
 
         # 柔和阴影，用多层半透明圆角矩形模拟。
@@ -1162,7 +1241,8 @@ class ImageCard(QWidget):
 
         content = card.adjusted(18, 18, -18, -18)
         if self._kind == "cover":
-            self._paint_cover(painter, content)
+            if include_cover:
+                self._paint_cover(painter, content)
         elif self._kind == "original":
             self._paint_original(painter, content)
         else:
@@ -1170,9 +1250,10 @@ class ImageCard(QWidget):
 
         if self._badge:
             self._paint_badge(painter, card)
-        painter.end()
 
-    def _paint_mist_card(self, painter: QPainter, card: QRectF) -> None:
+    def _paint_mist_card(
+        self, painter: QPainter, card: QRectF, *, include_cover: bool = True
+    ) -> None:
         cover = self._kind == "cover"
         has_photo = self._pixmap is not None and not self._pixmap.isNull()
         painter.setPen(Qt.NoPen)
@@ -1192,14 +1273,14 @@ class ImageCard(QWidget):
 
         if self._kind == "original":
             self._paint_original(painter, card)
-        elif has_photo:
+        elif has_photo and (include_cover or self._kind != "cover"):
             self._paint_mist_photo(painter, card, cover)
         elif self._kind == "headphone":
             # A missing headphone photo should read as a name, not as a
             # generic headphone pictogram.  The title remains the main label
             # under the tile; the card itself becomes the large wordmark.
             self._paint_headphone_name(painter, card.adjusted(18, 18, -18, -18))
-        else:
+        elif include_cover or self._kind != "cover":
             self._draw_placeholder_icon(painter, card.translated(0, -9))
             if self._placeholder:
                 painter.setFont(ui_font(9.5))
@@ -1209,6 +1290,55 @@ class ImageCard(QWidget):
                 painter.drawText(label, Qt.AlignCenter, text)
         if self._badge:
             self._paint_badge(painter, card)
+
+    def cover_artwork_rect(self) -> tuple[QRectF, float] | None:
+        """Read-only geometry of the visible cover: local rect and corner radius."""
+
+        if self._kind != "cover" or self._pixmap is None or self._pixmap.isNull():
+            return None
+        ratio = self.devicePixelRatioF()
+        source_w = self._pixmap.width() / ratio
+        source_h = self._pixmap.height() / ratio
+        if source_w <= 0.0 or source_h <= 0.0:
+            return None
+        card = self._card_rect()
+        if COLORS.get("mist"):
+            area = card
+            radius = 18.0
+        else:
+            content = card.adjusted(18, 18, -18, -18)
+            area = content.adjusted(8, 8, -8, -8)
+            radius = 14.0
+        scale = min(area.width() / source_w, area.height() / source_h)
+        width, height = source_w * scale, source_h * scale
+        rect = QRectF(
+            area.center().x() - width / 2.0,
+            area.center().y() - height / 2.0,
+            width,
+            height,
+        )
+        # A letterboxed picture does not touch the rounded clip, so its own
+        # corners are square.  A picture filling the clip inherits its radius.
+        fills_clip = abs(width - area.width()) <= 0.75 and abs(height - area.height()) <= 0.75
+        return rect, radius if fills_clip else 0.0
+
+    def cover_pixmap(self) -> QPixmap | None:
+        return self._pixmap
+
+    def render_transition_base(self) -> QImage:
+        """Render the card without its cover photo (and without a placeholder)."""
+
+        ratio = self.devicePixelRatioF()
+        width = max(1, int(round(self.width() * ratio)))
+        height = max(1, int(round(self.height() * ratio)))
+        image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+        image.setDevicePixelRatio(ratio)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        self._paint_card(painter, include_cover=False)
+        painter.end()
+        return image
 
     def _paint_mist_photo(self, painter: QPainter, card: QRectF, cover: bool) -> None:
         # 按屏幕物理像素缩放一次；跨屏和窗口尺寸变化时再重建。

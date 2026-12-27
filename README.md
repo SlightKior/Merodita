@@ -2,7 +2,7 @@
 
 一个 Windows 本地桌面播放器，用源耳机和目标耳机的频响曲线做差分补偿，并通过时间轴把一首歌的不同时间段映射到不同的目标耳机或原声。
 
-![Merodita 云试听 4.4.0 精简歌词：无卡片边框、柔和歌词动画与网易云风格播放按钮](docs/preview-4.4.0-compact.png)
+![Merodita 云试听精简歌词：无卡片边框、柔和歌词动画与网易云风格播放按钮](docs/preview-4.4.0-compact.png)
 
 > 截图为 Qt 主窗口使用演示数据渲染的效果，曲目、封面、波形及设备信息用于示意。Sennheiser HD 660S2 和 HD 490 Pro 的照片来自原版预览，仅用于型号识别，版权归原权利人。
 
@@ -10,8 +10,8 @@
 
 Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Releases](https://github.com/SlightKior/Merodita/releases)：
 
-- `MeroditaSetup-4.4.0.exe`：安装版，当前用户安装，不需要管理员权限
-- `MeroditaPortable-4.4.0.exe`：单文件便携版，不需要安装
+- `MeroditaSetup-4.4.1.exe`：安装版，当前用户安装，不需要管理员权限
+- `MeroditaPortable-4.4.1.exe`：单文件便携版，不需要安装
 - `SHA256SUMS.txt` 与 `THIRD_PARTY_NOTICES.txt`：校验值和第三方许可
 
 发行文件目前未做代码签名，Windows SmartScreen 可能提示“未知发布者”。
@@ -53,6 +53,12 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 - 关闭窗口时直接退出，或隐藏到系统托盘继续播放
 - 无边框界面，普通窗口为轻微圆角，最大化时恢复标准矩形；本地播放和耳机模拟可离线使用
 
+## 4.4.1 界面动效升级
+
+封面与歌词之间可选流光、柔映、漫升、侧幕、聚焦、翻页，三种显示模式均可中途连续反向。「设置 > 界面动效」提供预览和开关，可分别管理切歌渐变、收藏和播放按钮反馈。
+
+详情见 [4.4.1 发布说明](docs/RELEASE_4.4.1.md)。
+
 ## 4.4.0 柔和歌词动画、滚动浏览与网易云风格播放按钮
 
 ![4.4.0 沉浸歌词与新的圆形播放按钮](docs/preview-4.4.0-immersive.png)
@@ -66,7 +72,7 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 
 ![4.4.0 精简歌词与新版播放按钮](docs/preview-4.4.0-compact.png)
 
-详细规则见 [LYRICS.md](docs/LYRICS.md)，发布摘要与验证见 [4.4.0 发布说明](docs/RELEASE_4.4.0.md)。当前自动化测试共 207 项。
+详细规则见 [LYRICS.md](docs/LYRICS.md)，发布摘要与验证见 [4.4.0 发布说明](docs/RELEASE_4.4.0.md)。4.4.0 发布时通过 207 项自动化测试。
 
 ## 4.3.0 无框精简歌词、Lycia 双栏与歌词调进度
 
@@ -314,7 +320,7 @@ foreach ($mode in 'onedir', 'onefile') {
 }
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
 if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
-Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.4.0.exe
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.4.1.exe
 Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 

@@ -98,8 +98,16 @@ from .dialogs import CurveCompareDialog
 from .library_dialog import LibraryDialog, choose_open_files
 from .manual_eq_panel import ManualEqPanel
 from .lyrics_view import ImmersiveLyricsPage, LyricsNarrowTile, LyricsView
+from .cover_motion import (
+    CoverMotionOverlay,
+    capture_cover_motion_endpoint,
+    live_lyrics_revision,
+    make_cover_motion_plan,
+    refresh_live_lyrics_snapshot,
+)
 from .pick_dialogs import HeadphonePickerDialog, SongPickerDialog
 from .plugin_workspace import PluginWorkspace
+from .motion_preferences import MotionPreferences
 from .settings_dialog import SettingsDialog
 from .shortcuts import (
     ShortcutHelpDialog,
@@ -172,6 +180,7 @@ class MainWindow(QMainWindow):
         self.library = library
         self.lyrics_manager = LyricsManager(repository)
         self.settings = QSettings(str(paths.settings_path), QSettings.IniFormat)
+        self._motion_preferences = MotionPreferences.load(self.settings)
         self._ui_font_size = load_ui_font(paths.settings_path)[1]
         self._manual_eq = load_manual_eq(paths.settings_path)
         self._audio_fx = load_audio_fx(paths.settings_path)
@@ -271,6 +280,8 @@ class MainWindow(QMainWindow):
         self._embedded_pages: dict[str, QDialog] = {}
 
         self._build_ui()
+        self._cover_motion = CoverMotionOverlay(self)
+        self._apply_motion_preferences()
         self._shortcut_manager = ShortcutManager(self, self._run_shortcut)
         self._shortcut_bindings = load_shortcut_bindings(self.paths.settings_path)
         self._shortcut_manager.set_bindings(self._shortcut_bindings)
@@ -1363,6 +1374,9 @@ class MainWindow(QMainWindow):
                 if item.data(TRACK_ID_ROLE) == track_id:
                     item.setData(TRACK_FAVORITE_ROLE, favorite)
         self._update_favorite_button()
+        if (self._current_track is not None and self._current_track.id == track_id
+                and self._motion_preferences.enabled and self._motion_preferences.favorite):
+            self.favorite_button.animate_feedback(favorite)
         self._set_status("已喜欢" if favorite else "已取消喜欢")
 
     # 曲目列表
@@ -1534,6 +1548,7 @@ class MainWindow(QMainWindow):
         track = self._track_by_id(track_id)
         if track is None:
             return
+        self._cancel_cover_motion()
         if (
             self._current_track is not None
             and self._current_track.id == track_id
@@ -1543,6 +1558,18 @@ class MainWindow(QMainWindow):
             if autoplay:
                 self._toggle_play()
             return
+
+        track_fades = []
+        self.favorite_button.clear_feedback()
+        if (self._current_track is not None and self._current_track.id != track.id
+                and self._motion_preferences.enabled and self._motion_preferences.track_fade):
+            card = self.album_tile.card
+            if card.isVisible():
+                card.track_fade.capture(card.paint_cover_fade_frame)
+                track_fades.append(card.track_fade)
+            for view in self._lyrics_views():
+                if view.isVisible() and view is not self.lyrics_narrow.view:
+                    track_fades.extend(view.capture_track_fades())
 
         keep_rig = self._current_track is not None and bool(self._segments)
         keep_source = self._source_id if keep_rig else None
@@ -1622,8 +1649,16 @@ class MainWindow(QMainWindow):
         self._update_enabled()
         self._update_favorite_button()
         self._request_render(resume=was_playing, position_ms=0)
+        for fade in track_fades:
+            fade.begin()
 
     def _clear_current_track_ui(self) -> None:
+        self._cancel_cover_motion()
+        self.album_tile.card.track_fade.clear()
+        self.favorite_button.clear_feedback()
+        for view in self._lyrics_views():
+            view.background_fade.clear()
+            view.artwork_fade.clear()
         self._current_track = None
         self._scene = None
         self._segments = []
@@ -3297,27 +3332,115 @@ class MainWindow(QMainWindow):
         if track_id is not None:
             self._play_track_from_library(track_id)
 
+    def _apply_motion_preferences(self) -> None:
+        prefs = self._motion_preferences
+        for button in (self.play_button, self.immersive_page.play_button):
+            button.set_feedback_enabled(prefs.enabled and prefs.play)
+        if not (prefs.enabled and prefs.track_fade):
+            self.album_tile.card.track_fade.clear()
+            for view in self._lyrics_views():
+                view.background_fade.clear()
+                view.artwork_fade.clear()
+        if not (prefs.enabled and prefs.favorite):
+            self.favorite_button.clear_feedback()
+
+    def _cancel_cover_motion(self) -> None:
+        motion = getattr(self, "_cover_motion", None)
+        if motion is not None:
+            motion.cancel()
+
+    def _cover_motion_plan_reusable(self, mode: str) -> bool:
+        motion = getattr(self, "_cover_motion", None)
+        return bool(
+            motion is not None
+            and motion.active
+            and motion.plan is not None
+            and motion.plan.mode == mode
+            and motion.plan.window_size == self.size()
+        )
+
     def _toggle_lyrics_view(self, _checked: bool = False) -> None:
+        requested_at = time.perf_counter()
         if self._lyrics_visible:
             self._show_album_from_lyrics()
             return
         self._lyrics_visible = True
-        self._reload_lyrics()
-        self._sync_lyrics_presentation()
+        mode = self._lyrics_mode
+        if not self._motion_preferences.enabled:
+            self._reload_lyrics()
+            self._sync_lyrics_presentation()
+        elif self._cover_motion_plan_reusable(mode):
+            # Reverse a still-running return from its current visual phase.
+            self._sync_lyrics_presentation(_from_motion=True)
+            self._cover_motion.retarget(1, live_endpoint=1)
+        else:
+            self._reload_lyrics()
+            plan = self._cover_motion.reusable_plan(mode, self.size(), 0)
+            if plan is not None:
+                # Reuse cached endpoint layers: only the album layer and the
+                # live lyric snapshot can be stale after a settled pause.
+                album_capture = capture_cover_motion_endpoint(self, mode, "album")
+                plan.album_layer = album_capture.layer
+                plan.album_origin = album_capture.origin
+                if album_capture.cover_from is not None:
+                    plan.cover_from = album_capture.cover_from
+                    plan.cover_from_radius = album_capture.cover_from_radius
+                self._sync_lyrics_presentation(_from_motion=True)
+                plan.lyrics_fg = refresh_live_lyrics_snapshot(self, mode)
+                plan.lyrics_revision = live_lyrics_revision(self, mode)
+            else:
+                self._cancel_cover_motion()
+                album_capture = capture_cover_motion_endpoint(self, mode, "album")
+                self._sync_lyrics_presentation(_from_motion=True)
+                lyrics_capture = capture_cover_motion_endpoint(self, mode, "lyrics")
+                plan = make_cover_motion_plan(self, mode, album_capture, lyrics_capture)
+            plan.style = self._motion_preferences.style
+            self._cover_motion.start(plan, 1, requested_at=requested_at)
         target = (
             self.lyrics_narrow.view
-            if self._lyrics_mode == "compact"
+            if mode == "compact"
             else (
                 self.immersive_page.view
-                if self._lyrics_mode == "immersive"
+                if mode == "immersive"
                 else self.lyrics_view
             )
         )
         target.setFocus(Qt.FocusReason.MouseFocusReason)
 
     def _show_album_from_lyrics(self) -> None:
+        requested_at = time.perf_counter()
+        was_visible = self._lyrics_visible
         self._lyrics_visible = False
-        self._sync_lyrics_presentation()
+        mode = self._lyrics_mode
+        if not self._motion_preferences.enabled:
+            self._sync_lyrics_presentation()
+        elif self._cover_motion_plan_reusable(mode):
+            # The business state flips immediately; only the visual layer
+            # reverses from wherever the forward motion currently is.
+            self._sync_lyrics_presentation(_from_motion=True)
+            self._cover_motion.retarget(0, live_endpoint=0)
+        elif was_visible:
+            plan = self._cover_motion.reusable_plan(mode, self.size(), 1)
+            if plan is not None:
+                plan.lyrics_fg = refresh_live_lyrics_snapshot(self, mode)
+                plan.lyrics_revision = live_lyrics_revision(self, mode)
+                self._sync_lyrics_presentation(_from_motion=True)
+                album_capture = capture_cover_motion_endpoint(self, mode, "album")
+                plan.album_layer = album_capture.layer
+                plan.album_origin = album_capture.origin
+                if album_capture.cover_from is not None:
+                    plan.cover_from = album_capture.cover_from
+                    plan.cover_from_radius = album_capture.cover_from_radius
+            else:
+                self._cancel_cover_motion()
+                lyrics_capture = capture_cover_motion_endpoint(self, mode, "lyrics")
+                self._sync_lyrics_presentation(_from_motion=True)
+                album_capture = capture_cover_motion_endpoint(self, mode, "album")
+                plan = make_cover_motion_plan(self, mode, album_capture, lyrics_capture)
+            plan.style = self._motion_preferences.style
+            self._cover_motion.start(plan, 0, requested_at=requested_at)
+        else:
+            self._sync_lyrics_presentation(_from_motion=True)
         if hasattr(self, "album_tile"):
             self.album_tile.card.setFocus(Qt.FocusReason.MouseFocusReason)
 
@@ -3331,12 +3454,18 @@ class MainWindow(QMainWindow):
             views.append(self.immersive_page.view)
         return views
 
-    def _sync_lyrics_presentation(self) -> None:
+    def _sync_lyrics_presentation(self, *, _from_motion: bool = False) -> None:
         if not all(
             hasattr(self, name)
             for name in ("stage_stack", "album_stack", "immersive_page", "topbar")
         ):
             return
+        if not _from_motion and hasattr(self, "_cover_motion") and (
+            self._cover_motion.active or self._cover_motion._last_plan is not None
+        ):
+            # Settings, page switches and direct presentation syncs settle
+            # immediately instead of leaving a stale temporary layer behind.
+            self._cover_motion.cancel()
         active = bool(self._lyrics_visible and self._current_page == "player")
         mode = self._lyrics_mode
         immersive = bool(active and mode == "immersive")
@@ -3394,6 +3523,7 @@ class MainWindow(QMainWindow):
 
     def _on_lyrics_changed(self, track_id: int) -> None:
         if self._current_track is not None and self._current_track.id == int(track_id):
+            self._cancel_cover_motion()
             self._reload_lyrics()
 
     def _on_lyrics_seek_requested(self, position_ms: int) -> None:
@@ -3539,6 +3669,7 @@ class MainWindow(QMainWindow):
         self._show_page("library")
 
     def _on_library_changed(self) -> None:
+        self._cancel_cover_motion()
         current_id = self._current_track.id if self._current_track else None
         old_source = self._source_id
         old_segments = [segment.copy() for segment in self._segments]
@@ -3665,12 +3796,17 @@ class MainWindow(QMainWindow):
         self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def resizeEvent(self, event) -> None:
+        self._cancel_cover_motion()
         super().resizeEvent(event)
         self._update_window_mask()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._update_window_mask()
+
+    def hideEvent(self, event) -> None:
+        self._cancel_cover_motion()
+        super().hideEvent(event)
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.WindowStateChange:
@@ -3747,6 +3883,8 @@ class MainWindow(QMainWindow):
             tracks=self._all_tracks,
             current_track_id=self._current_track.id if self._current_track is not None else None,
             parent=self,
+            motion_preferences=self._motion_preferences,
+            motion_cover=self.album_tile.card.cover_pixmap(),
         )
         dialog.accepted.connect(lambda dialog=dialog: self._apply_settings_dialog(dialog))
         dialog.rejected.connect(lambda dialog=dialog: self._close_embedded_page("settings", dialog))
@@ -3758,6 +3896,10 @@ class MainWindow(QMainWindow):
             self._show_page("player")
 
     def _apply_settings_dialog(self, dialog: SettingsDialog) -> None:
+        self._cancel_cover_motion()
+        self._motion_preferences = dialog.motion_page.values()
+        self._motion_preferences.save(self.settings)
+        self._apply_motion_preferences()
         family, size, wheel_enabled, theme, shortcuts, close_action = dialog.values()
         style = dialog.style_combo.currentData()
         self.settings.setValue("ui/style", style)
@@ -4420,6 +4562,7 @@ class MainWindow(QMainWindow):
         if self._resources_closed:
             return
         self._resources_closed = True
+        self._cancel_cover_motion()
         self._hide_track_preview()
         self.settings.setValue("ui/sidebar_visible", self._sidebar_expanded)
         self.settings.sync()

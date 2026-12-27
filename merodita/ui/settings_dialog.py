@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
 
 from ..paths import AppPaths, package_asset
 from .app_dialogs import FramelessDialog, WindowBar
+from .motion_settings import MotionSettingsPage
+from .motion_preferences import MotionPreferences
 from .shortcuts import ShortcutEditor
 from .lyrics_settings import LyricsSettingsPanel
 from .theme import (
@@ -59,6 +61,9 @@ class SettingsDialog(FramelessDialog):
         tracks: list | None = None,
         current_track_id: int | None = None,
         parent=None,
+        *,
+        motion_preferences=None,
+        motion_cover=None,
     ) -> None:
         super().__init__(parent)
         self.paths = paths
@@ -355,6 +360,8 @@ class SettingsDialog(FramelessDialog):
         self.lyrics_panel.lyrics_changed.connect(self._on_lyrics_changed)
         self.lyrics_page.setWidget(self.lyrics_panel)
         self.tabs.addTab(self.lyrics_page, "歌词")
+        self.motion_page = MotionSettingsPage(motion_preferences or MotionPreferences(), motion_cover)
+        self.tabs.addTab(self.motion_page, "界面动效")
 
         self.shortcut_page = QWidget()
         shortcut_layout = QVBoxLayout(self.shortcut_page)
