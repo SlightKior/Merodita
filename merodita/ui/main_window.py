@@ -357,6 +357,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.player_page)
         self.immersive_page = ImmersiveLyricsPage()
         self.immersive_page.view.set_kaomoji_dwell(self._lyrics_dwell_ms)
+        self.immersive_page.view.seek_requested.connect(self._on_lyrics_seek_requested)
         self.immersive_page.back_requested.connect(self._show_album_from_lyrics)
         self.immersive_page.previous_requested.connect(self._previous_track)
         self.immersive_page.play_requested.connect(self._toggle_play)
@@ -669,6 +670,7 @@ class MainWindow(QMainWindow):
         self.album_tile = MediaTile()
         self.lyrics_narrow = LyricsNarrowTile()
         self.lyrics_narrow.view.set_kaomoji_dwell(self._lyrics_dwell_ms)
+        self.lyrics_narrow.view.seek_requested.connect(self._on_lyrics_seek_requested)
         self.lyrics_narrow.back_requested.connect(self._show_album_from_lyrics)
         self.album_stack = QStackedWidget()
         self.album_stack.setObjectName("AlbumColumnStack")
@@ -699,6 +701,7 @@ class MainWindow(QMainWindow):
         tiles_layout.addLayout(row, 1)
         self.lyrics_view = LyricsView()
         self.lyrics_view.set_kaomoji_dwell(self._lyrics_dwell_ms)
+        self.lyrics_view.seek_requested.connect(self._on_lyrics_seek_requested)
         self.lyrics_view.back_requested.connect(self._show_album_from_lyrics)
         self.stage_stack = QStackedWidget()
         self.stage_stack.setObjectName("StageStack")
@@ -731,6 +734,11 @@ class MainWindow(QMainWindow):
         controls.setSpacing(10)
         self._footer_controls = controls
 
+        self.favorite_button = FavoriteHeartButton()
+        self.favorite_button.setToolTip("喜欢或取消喜欢当前歌曲")
+        self.favorite_button.toggled.connect(self._on_favorite_toggled)
+        controls.addWidget(self.favorite_button)
+
         self.prev_button = QPushButton()
         self.prev_button.setObjectName("TransportButton")
         self.prev_button.setIconSize(QSize(20, 20))
@@ -757,11 +765,6 @@ class MainWindow(QMainWindow):
         self.next_button.setCursor(Qt.PointingHandCursor)
         self.next_button.clicked.connect(self._next_track)
         controls.addWidget(self.next_button)
-
-        self.favorite_button = FavoriteHeartButton()
-        self.favorite_button.setToolTip("喜欢或取消喜欢当前歌曲")
-        self.favorite_button.toggled.connect(self._on_favorite_toggled)
-        controls.addWidget(self.favorite_button)
 
         self.time_label = QLabel("00:00 / 00:00")
         self.time_label.setObjectName("TimeLabel")
@@ -2261,6 +2264,9 @@ class MainWindow(QMainWindow):
         self.timeline.set_playhead(self._playhead_ms)
         self._update_time_ui()
         self._update_play_button()
+        if self._lyrics_visible:
+            for view in self._lyrics_views():
+                view.set_position(self._playhead_ms)
 
     def _on_timeline_segment_clicked(self, index: int) -> None:
         self._select_segment(index)
@@ -3399,6 +3405,7 @@ class MainWindow(QMainWindow):
                 artist=artist,
                 cover_path=cover_path,
                 dwell_ms=self._lyrics_dwell_ms,
+                duration_ms=track.duration_ms if track is not None else 0,
             )
         if hasattr(self, "lyrics_narrow"):
             self.lyrics_narrow.set_track(title, artist)
@@ -3410,6 +3417,13 @@ class MainWindow(QMainWindow):
     def _on_lyrics_changed(self, track_id: int) -> None:
         if self._current_track is not None and self._current_track.id == int(track_id):
             self._reload_lyrics()
+
+    def _on_lyrics_seek_requested(self, position_ms: int) -> None:
+        if self._current_track is None:
+            return
+        self._on_timeline_seek(int(position_ms))
+        for view in self._lyrics_views():
+            view.set_position(self._playhead_ms)
 
     def _play_track_from_library(self, track_id: int) -> None:
         if self._track_by_id(track_id) is None:

@@ -1,7 +1,7 @@
 #pragma codepage 65001
 
 #define AppName "Merodita 云试听"
-#define AppVersion "4.2.0"
+#define AppVersion "4.3.0"
 #define AppPublisher "Merodita"
 #define AppExeName "Merodita.exe"
 

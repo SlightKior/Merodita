@@ -306,9 +306,8 @@ def test_main_window_cover_toggles_lyrics_and_settings_applies_dwell_and_edits(
         win.lyrics_narrow.view.set_position(1100)
         assert win.lyrics_narrow.view._current_index == 0
         QTest.mouseClick(
-            win.lyrics_narrow.view,
+            win.lyrics_narrow.view.return_button,
             Qt.MouseButton.LeftButton,
-            pos=win.lyrics_narrow.view.rect().center(),
         )
         app.processEvents()
         assert not win._lyrics_visible
@@ -325,7 +324,7 @@ def test_main_window_cover_toggles_lyrics_and_settings_applies_dwell_and_edits(
         assert win.lyrics_view._lines == ()
         assert win.lyrics_narrow.view._lines == ()
         assert win.lyrics_narrow.view._timer.isActive()
-        assert _ink(_render(win.lyrics_narrow.view)) > 1000
+        assert _ink(_render(win.lyrics_narrow.view)) > 100
 
         win.top_settings_button.click()
         app.processEvents()

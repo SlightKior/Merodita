@@ -308,6 +308,74 @@ class FavoriteHeartButton(QPushButton):
         painter.end()
 
 
+class ReturnArrowButton(QPushButton):
+    """Vector U-turn arrow used for returning from lyrics to the player."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("ReturnArrowButton")
+        self.setFlat(True)
+        self.setFixedSize(34, 34)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setToolTip("返回主界面")
+        self.setAccessibleName("返回主界面")
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        center = QPointF(self.width() / 2.0, self.height() / 2.0)
+        enabled = self.isEnabled()
+        if enabled and self.underMouse():
+            hover = QColor(COLORS["accent"])
+            hover.setAlpha(36)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(hover)
+            painter.drawEllipse(center, self.width() / 2.0 - 2.0, self.height() / 2.0 - 2.0)
+        if self.hasFocus():
+            focus = QColor(COLORS["accent"])
+            focus.setAlpha(150)
+            painter.setPen(QPen(focus, 1.1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(center, self.width() / 2.0 - 3.0, self.height() / 2.0 - 3.0)
+        color = QColor(
+            COLORS["accent_hover"] if enabled and self.underMouse() else COLORS["text"]
+        )
+        if not enabled:
+            color = QColor(COLORS["disabled_text"])
+        s = min(self.width(), self.height()) * 0.56
+        cx, cy = center.x(), center.y()
+        pen = QPen(color, 2.0)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        path = QPainterPath()
+        path.moveTo(cx + s * 0.36, cy + s * 0.46)
+        path.lineTo(cx + s * 0.36, cy - s * 0.02)
+        path.cubicTo(
+            cx + s * 0.36,
+            cy - s * 0.34,
+            cx + s * 0.16,
+            cy - s * 0.44,
+            cx - s * 0.04,
+            cy - s * 0.44,
+        )
+        path.lineTo(cx - s * 0.20, cy - s * 0.44)
+        painter.drawPath(path)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        head = QPainterPath()
+        head.moveTo(cx - s * 0.52, cy - s * 0.44)
+        head.lineTo(cx - s * 0.24, cy - s * 0.67)
+        head.lineTo(cx - s * 0.24, cy - s * 0.21)
+        head.closeSubpath()
+        painter.drawPath(head)
+        painter.end()
+
+
 class TrackRowDelegate(QStyledItemDelegate):
     """轻量绘制左侧歌曲行，避免为每首歌创建一套控件。"""
 

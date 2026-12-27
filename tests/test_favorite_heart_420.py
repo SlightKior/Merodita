@@ -89,12 +89,12 @@ def test_favorite_is_next_to_transport_and_uses_filled_red_netease_style_heart(
         assert win.footer.isAncestorOf(favorite)
         assert not win.library_sidebar.isAncestorOf(favorite)
         controls = win._footer_controls
-        assert controls.indexOf(favorite) == controls.indexOf(win.next_button) + 1
+        assert controls.indexOf(favorite) == controls.indexOf(win.prev_button) - 1
         assert (
-            controls.indexOf(win.prev_button)
+            controls.indexOf(favorite)
+            < controls.indexOf(win.prev_button)
             < controls.indexOf(win.play_button)
             < controls.indexOf(win.next_button)
-            < controls.indexOf(favorite)
         )
         assert not favorite.isChecked()
         before = _render(favorite)

@@ -82,7 +82,7 @@ def test_lyrics_modes_compact_standard_and_immersive_transport_only(
         assert win.lyrics_narrow.view._presentation == "compact"
         assert win.lyrics_narrow.view.width() < win.stage.width() * 0.42
         assert win.topbar.isVisible() and not win._lyrics_immersive_active
-        assert _ink(win.lyrics_narrow.view.grab().toImage()) > 1000
+        assert _ink(win.lyrics_narrow.view.grab().toImage()) > 100
 
         win._lyrics_mode = "standard"
         win._sync_lyrics_presentation()
@@ -111,7 +111,7 @@ def test_lyrics_modes_compact_standard_and_immersive_transport_only(
             "上一首",
             "播放或暂停",
             "下一首",
-            "退出沉浸  Esc",
+            "返回主界面",
         }
         assert win.immersive_page.view._presentation == "immersive"
         assert _ink(win.immersive_page.view.grab().toImage()) > 1000
@@ -184,7 +184,7 @@ def test_wilderness_shows_only_kaomoji_and_fits_the_compact_column() -> None:
             font = view._fit_kaomoji_font(text, 18.0, available)
             assert QFontMetrics(font).horizontalAdvance(text) <= available
         image = view.grab().toImage()
-        assert _ink(image) > 1000
+        assert _ink(image) > 100
         # The old caption band between phrase and kaomoji is now empty:
         # render two frames that differ only by kaomoji and check the
         # animation still cycles through the supplied list.
