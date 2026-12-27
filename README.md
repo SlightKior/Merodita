@@ -2,7 +2,7 @@
 
 一个 Windows 本地桌面播放器，用源耳机和目标耳机的频响曲线做差分补偿，并通过时间轴把一首歌的不同时间段映射到不同的目标耳机或原声。
 
-![Merodita 云试听 4.3.0 精简歌词：无卡片边框，只替换专辑封面窄列](docs/preview-4.3.0-compact.png)
+![Merodita 云试听 4.4.0 精简歌词：无卡片边框、柔和歌词动画与网易云风格播放按钮](docs/preview-4.4.0-compact.png)
 
 > 截图为 Qt 主窗口使用演示数据渲染的效果，曲目、封面、波形及设备信息用于示意。Sennheiser HD 660S2 和 HD 490 Pro 的照片来自原版预览，仅用于型号识别，版权归原权利人。
 
@@ -10,8 +10,8 @@
 
 Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Releases](https://github.com/SlightKior/Merodita/releases)：
 
-- `MeroditaSetup-4.3.0.exe`：安装版，当前用户安装，不需要管理员权限
-- `MeroditaPortable-4.3.0.exe`：单文件便携版，不需要安装
+- `MeroditaSetup-4.4.0.exe`：安装版，当前用户安装，不需要管理员权限
+- `MeroditaPortable-4.4.0.exe`：单文件便携版，不需要安装
 - `SHA256SUMS.txt` 与 `THIRD_PARTY_NOTICES.txt`：校验值和第三方许可
 
 发行文件目前未做代码签名，Windows SmartScreen 可能提示“未知发布者”。
@@ -27,7 +27,8 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 - 器材模拟：六个可旁路的槽位（音源 → 数字线 → 解码器 → 模拟线 → 耳放 → 耳机线）、88 张原创 SVG 器材插图、8 套内置搭配（含“无”即整链未启用）、修改后自动切换的“自定义”和可保存的自建搭配；线性 EQ 与轻微谐波饱和分开处理
 - 主界面点击专辑封面进入歌词，提供“精简”封面窄列、“标准”全舞台和“沉浸”全窗口三种模式；精简模式保留旁边两只耳机的图片和频响曲线
 - 精简歌词没有卡片背景或边框；标准与沉浸使用全幅封面背景、左侧大封面、右侧歌词的 Lycia 风格双栏排版，沉浸只保留播放按钮和掉头返回箭头
-- 歌词显示时，鼠标滚轮每次约调整 5 秒进度，滚轮向下前进、向上后退；点击有时间轴的歌词行跳到该行时间，返回主界面使用右上角掉头箭头按钮或 Esc
+- 歌词显示时，鼠标滚轮先上下浏览并居中歌词，播放进度不变；点击选中的有时间轴歌词行才跳转到该行。歌词切换使用 480ms 缓入缓出滚动、连续字重和淡入，不再生硬跳变
+- 主界面与沉浸模式的上一首、播放/暂停、下一首全部改为自绘网易云风格按钮：播放是圆形强调色按钮内纯矢量三角/双竖条，切歌是无外框的三角加竖线图标；窗口最大化/还原、最小化和关闭也改为更大的清晰矢量图标
 - 歌词支持导入 LRC 自动按歌名匹配整库、读取歌曲标签里的内嵌歌词，以及自动发现歌曲同目录的同名 LRC
 - “设置 > 歌词”可切换三种显示模式，编辑、导入、保存和移除自定义歌词，逐曲调整时间偏移；没有歌词时只显示“这里是一片歌词的荒原”和可调停留时间的 36 个颜文字，不再显示分组说明
 - 器材模拟的六个槽位强度、本段强度和整体染色都有数字输入框，与滑杆双向同步，可用上下三角逐格调整
@@ -52,6 +53,21 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 - 关闭窗口时直接退出，或隐藏到系统托盘继续播放
 - 无边框界面，普通窗口为轻微圆角，最大化时恢复标准矩形；本地播放和耳机模拟可离线使用
 
+## 4.4.0 柔和歌词动画、滚动浏览与网易云风格播放按钮
+
+![4.4.0 沉浸歌词与新的圆形播放按钮](docs/preview-4.4.0-immersive.png)
+
+- **柔和动画**：歌词换行使用 480ms 缓入缓出曲线，字号、位置、透明度和字重连续变化，不再在某个瞬间突然加粗或跳位。点击歌词跳转、滚轮浏览歌词、播放自然换行、五秒后回到当前歌词都走同一套平滑动画；切歌时新歌词淡入。相邻行随距离连续缩小、上移、淡出。
+- **滚轮先浏览，点击才跳转**：鼠标在歌词上滚动时，先把目标歌词行平滑移到中央并高亮为预览色，播放位置和当前播放行保持不变；点击选中的歌词行才跳到该行时间。滚轮向下看后面的歌词、向上看前面的歌词，到首尾会停住；停止操作约 5 秒会自动平滑回到正在播放的歌词。纯文本歌词的滚轮只上下阅读，不伪造时间。
+- **网易云风格播放按钮**：主界面底部与沉浸模式的上一首、播放/暂停、下一首全部改成自绘 `NetEasePlayButton` 和 `NetEaseTransportButton`。播放/暂停是圆形强调色底、白色纯矢量三角或双竖条，没有任何矩形外框；上一首/下一首是细竖线加实心三角，静止时无圆圈、无方框，悬停才出现淡圆形底色。禁用状态有柔和弱化。
+- **窗口按钮放大**：最大化、还原、最小化和关闭改为 `WindowControlButton` 自绘矢量图标。最大化方框从原来偏小的字体方块改为 16px 清晰描边，按钮热区增大到 40×34；最大化后显示两个错位方框的还原图标，最小化和关闭也使用同一套线条粗细。
+
+![4.4.0 标准歌词与新版播放按钮](docs/preview-4.4.0-standard.png)
+
+![4.4.0 精简歌词与新版播放按钮](docs/preview-4.4.0-compact.png)
+
+详细规则见 [LYRICS.md](docs/LYRICS.md)，发布摘要与验证见 [4.4.0 发布说明](docs/RELEASE_4.4.0.md)。当前自动化测试共 207 项。
+
 ## 4.3.0 无框精简歌词、Lycia 双栏与歌词调进度
 
 ![4.3.0 精简歌词：透明无卡片，旁边耳机与曲线保留](docs/preview-4.3.0-compact.png)
@@ -68,7 +84,7 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 
 ![4.3.0 精简模式荒原：无卡片，只显示荒原文字和颜文字](docs/preview-4.3.0-empty-compact.png)
 
-详细规则见 [LYRICS.md](docs/LYRICS.md)，发布摘要与验证见 [4.3.0 发布说明](docs/RELEASE_4.3.0.md)。当前自动化测试共 204 项。
+详细规则见 [LYRICS.md](docs/LYRICS.md)，发布摘要与验证见 [4.3.0 发布说明](docs/RELEASE_4.3.0.md)。4.3.0 当时自动化测试共 204 项。
 
 ## 4.2.0 三种歌词模式、新爱心与移动文件修复
 
@@ -298,7 +314,7 @@ foreach ($mode in 'onedir', 'onefile') {
 }
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
 if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
-Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.3.0.exe
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.4.0.exe
 Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 
@@ -357,6 +373,10 @@ docs/preview-4.3.0-compact.png 4.3.0 无框精简歌词
 docs/preview-4.3.0-standard.png 4.3.0 Lycia 风格标准歌词
 docs/preview-4.3.0-immersive.png 4.3.0 Lycia 风格沉浸歌词
 docs/preview-4.3.0-empty-compact.png 4.3.0 无框精简荒原
+docs/RELEASE_4.4.0.md 4.4.0 发布说明与验证
+docs/preview-4.4.0-compact.png 4.4.0 新播放按钮与精简歌词
+docs/preview-4.4.0-standard.png 4.4.0 新播放按钮与标准歌词
+docs/preview-4.4.0-immersive.png 4.4.0 新播放按钮与沉浸歌词
 docs/RELEASE_3.4.1.md 3.4.1 发布说明
 docs/RELEASE_3.4.0.md 3.4.0 发布说明
 docs/RELEASE_3.3.0.md 3.3.0 发布说明与验证摘要

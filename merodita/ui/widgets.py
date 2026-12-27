@@ -264,6 +264,7 @@ class FavoriteHeartButton(QPushButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAccessibleName("喜欢当前歌曲")
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
@@ -319,6 +320,7 @@ class ReturnArrowButton(QPushButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setToolTip("返回主界面")
         self.setAccessibleName("返回主界面")
 
@@ -373,6 +375,183 @@ class ReturnArrowButton(QPushButton):
         head.lineTo(cx - s * 0.24, cy - s * 0.21)
         head.closeSubpath()
         painter.drawPath(head)
+        painter.end()
+
+
+class NetEaseTransportButton(QPushButton):
+    """Frameless previous/next icon drawn as a crisp vector."""
+
+    def __init__(self, direction: str = "next", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.direction = "prev" if direction == "prev" else "next"
+        self.setObjectName("NetEaseTransportButton")
+        self.setFlat(True)
+        self.setFixedSize(38, 38)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        name = "上一首" if self.direction == "prev" else "下一首"
+        self.setAccessibleName(name)
+        self.setToolTip(name)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        center = QPointF(self.width() / 2.0, self.height() / 2.0)
+        enabled = self.isEnabled()
+        if enabled and self.underMouse():
+            hover = QColor(COLORS["accent"])
+            hover.setAlpha(34)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(hover)
+            painter.drawEllipse(center, self.width() / 2.0 - 2.0, self.height() / 2.0 - 2.0)
+        if self.hasFocus():
+            focus = QColor(COLORS["accent"])
+            focus.setAlpha(150)
+            painter.setPen(QPen(focus, 1.1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(center, self.width() / 2.0 - 3.0, self.height() / 2.0 - 3.0)
+        color = QColor(
+            COLORS.get("transport", COLORS["text"]) if enabled else COLORS["disabled_text"]
+        )
+        if enabled and self.underMouse():
+            color = QColor(COLORS["accent_hover"])
+        s = min(self.width(), self.height()) * 0.56
+        cx, cy = center.x(), center.y()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        sign = -1.0 if self.direction == "prev" else 1.0
+        triangle = QPainterPath()
+        triangle.moveTo(cx - sign * s * 0.38, cy - s * 0.40)
+        triangle.lineTo(cx + sign * s * 0.24, cy)
+        triangle.lineTo(cx - sign * s * 0.38, cy + s * 0.40)
+        triangle.closeSubpath()
+        painter.drawPath(triangle)
+        bar_x = cx + sign * s * 0.38
+        painter.drawRoundedRect(
+            QRectF(bar_x - s * 0.075, cy - s * 0.40, s * 0.15, s * 0.80),
+            s * 0.07,
+            s * 0.07,
+        )
+        painter.end()
+
+
+class NetEasePlayButton(QPushButton):
+    """Round NetEase-style accent button with a pure vector play/pause glyph."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._playing = False
+        self.setObjectName("NetEasePlayButton")
+        self.setFlat(True)
+        self.setFixedSize(48, 48)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAccessibleName("播放或暂停")
+        self.setToolTip("播放或暂停")
+
+    def set_playing(self, playing: bool) -> None:
+        playing = bool(playing)
+        if playing != self._playing:
+            self._playing = playing
+            self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        center = QPointF(self.width() / 2.0, self.height() / 2.0)
+        enabled = self.isEnabled()
+        if enabled and self.underMouse():
+            fill = QColor(COLORS["accent_hover"])
+        elif enabled:
+            fill = QColor(COLORS["accent"])
+        else:
+            fill = QColor(COLORS["disabled_border"])
+        radius = min(self.width(), self.height()) / 2.0 - 1.0
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawEllipse(center, radius, radius)
+        glyph = QColor(COLORS["accent_text"] if enabled else COLORS["disabled_text"])
+        if not enabled:
+            glyph.setAlpha(190)
+        painter.setBrush(glyph)
+        s = min(self.width(), self.height())
+        cx, cy = center.x(), center.y()
+        if self._playing:
+            bar_w, bar_h = s * 0.105, s * 0.34
+            gap = s * 0.105
+            painter.drawRoundedRect(
+                QRectF(cx - gap - bar_w / 2.0, cy - bar_h / 2.0, bar_w, bar_h),
+                bar_w * 0.42,
+                bar_w * 0.42,
+            )
+            painter.drawRoundedRect(
+                QRectF(cx + gap - bar_w / 2.0, cy - bar_h / 2.0, bar_w, bar_h),
+                bar_w * 0.42,
+                bar_w * 0.42,
+            )
+        else:
+            path = QPainterPath()
+            path.moveTo(cx - s * 0.115, cy - s * 0.19)
+            path.lineTo(cx + s * 0.205, cy)
+            path.lineTo(cx - s * 0.115, cy + s * 0.19)
+            path.closeSubpath()
+            painter.drawPath(path)
+        painter.end()
+
+
+class WindowControlButton(QPushButton):
+    """Crisp vector minimize / maximize / restore / close controls."""
+
+    def __init__(self, kind: str = "max", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._kind = kind if kind in {"min", "max", "restore", "close"} else "max"
+        self.setObjectName("WindowControlButton")
+        self.setFlat(True)
+        self.setFixedSize(40, 34)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+    def set_kind(self, kind: str) -> None:
+        if kind in {"min", "max", "restore", "close"} and kind != self._kind:
+            self._kind = kind
+            self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect())
+        hover = QColor("#B24E60" if self._kind == "close" else COLORS["accent"])
+        hover.setAlpha(255 if self._kind == "close" else 36)
+        if self.underMouse():
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(hover)
+            painter.drawRoundedRect(rect.adjusted(2, 2, -2, -2), 8, 8)
+        color = QColor("#FFFFFF" if self._kind == "close" and self.underMouse() else COLORS["text"])
+        pen = QPen(color, 1.9)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        cx, cy = rect.center().x(), rect.center().y()
+        if self._kind == "min":
+            painter.drawLine(QPointF(cx - 8.0, cy), QPointF(cx + 8.0, cy))
+        elif self._kind == "max":
+            painter.drawRoundedRect(QRectF(cx - 8.0, cy - 8.0, 16.0, 16.0), 2.0, 2.0)
+        elif self._kind == "restore":
+            painter.drawRoundedRect(QRectF(cx - 4.0, cy - 8.0, 12.0, 12.0), 2.0, 2.0)
+            painter.drawRoundedRect(QRectF(cx - 8.0, cy - 4.0, 12.0, 12.0), 2.0, 2.0)
+        else:
+            painter.drawLine(QPointF(cx - 7.0, cy - 7.0), QPointF(cx + 7.0, cy + 7.0))
+            painter.drawLine(QPointF(cx + 7.0, cy - 7.0), QPointF(cx - 7.0, cy + 7.0))
         painter.end()
 
 

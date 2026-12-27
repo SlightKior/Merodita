@@ -119,6 +119,8 @@ from .widgets import (
     FavoriteHeartButton,
     HeadphoneTile,
     MediaTile,
+    NetEasePlayButton,
+    NetEaseTransportButton,
     TRACK_ARTIST_ROLE,
     TRACK_COVER_ROLE,
     TRACK_CURRENT_ROLE,
@@ -132,7 +134,7 @@ from .widgets import (
     TriangleDoubleSpinBox,
     TriangleSpinBox,
     WaveformTimeline,
-    make_transport_icon,
+    WindowControlButton,
 )
 
 SIDEBAR_WIDTH = 360
@@ -631,25 +633,25 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.sidebar_toggle_button)
 
         layout.addSpacing(10)
-        self.window_min_button = QPushButton("—")
-        self.window_min_button.setObjectName("WindowMinButton")
+        self.window_min_button = WindowControlButton("min")
         self.window_min_button.setToolTip("最小化")
+        self.window_min_button.setAccessibleName("最小化")
         self.window_min_button.setCursor(Qt.PointingHandCursor)
         self.window_min_button.setFocusPolicy(Qt.NoFocus)
         self.window_min_button.clicked.connect(self.showMinimized)
         layout.addWidget(self.window_min_button)
 
-        self.window_max_button = QPushButton("□")
-        self.window_max_button.setObjectName("WindowMaxButton")
+        self.window_max_button = WindowControlButton("max")
         self.window_max_button.setToolTip("最大化")
+        self.window_max_button.setAccessibleName("最大化")
         self.window_max_button.setCursor(Qt.PointingHandCursor)
         self.window_max_button.setFocusPolicy(Qt.NoFocus)
         self.window_max_button.clicked.connect(self._toggle_maximize)
         layout.addWidget(self.window_max_button)
 
-        self.window_close_button = QPushButton("✕")
-        self.window_close_button.setObjectName("WindowCloseButton")
+        self.window_close_button = WindowControlButton("close")
         self.window_close_button.setToolTip("关闭")
+        self.window_close_button.setAccessibleName("关闭")
         self.window_close_button.setCursor(Qt.PointingHandCursor)
         self.window_close_button.setFocusPolicy(Qt.NoFocus)
         self.window_close_button.clicked.connect(self.close)
@@ -739,30 +741,15 @@ class MainWindow(QMainWindow):
         self.favorite_button.toggled.connect(self._on_favorite_toggled)
         controls.addWidget(self.favorite_button)
 
-        self.prev_button = QPushButton()
-        self.prev_button.setObjectName("TransportButton")
-        self.prev_button.setIconSize(QSize(20, 20))
-        self.prev_button.setToolTip("上一首")
-        self.prev_button.setAccessibleName("上一首")
-        self.prev_button.setCursor(Qt.PointingHandCursor)
+        self.prev_button = NetEaseTransportButton("prev")
         self.prev_button.clicked.connect(self._previous_track)
         controls.addWidget(self.prev_button)
 
-        self.play_button = QPushButton()
-        self.play_button.setObjectName("PlayButton")
-        self.play_button.setIconSize(QSize(22, 22))
-        self.play_button.setToolTip("播放或暂停，也可以按空格键")
-        self.play_button.setAccessibleName("播放或暂停")
-        self.play_button.setCursor(Qt.PointingHandCursor)
+        self.play_button = NetEasePlayButton()
         self.play_button.clicked.connect(self._toggle_play)
         controls.addWidget(self.play_button)
 
-        self.next_button = QPushButton()
-        self.next_button.setObjectName("TransportButton")
-        self.next_button.setIconSize(QSize(20, 20))
-        self.next_button.setToolTip("下一首")
-        self.next_button.setAccessibleName("下一首")
-        self.next_button.setCursor(Qt.PointingHandCursor)
+        self.next_button = NetEaseTransportButton("next")
         self.next_button.clicked.connect(self._next_track)
         controls.addWidget(self.next_button)
 
@@ -3063,23 +3050,14 @@ class MainWindow(QMainWindow):
         self.status_label.setAlignment((Qt.AlignCenter if mist else Qt.AlignRight) | Qt.AlignVCenter)
         self.timeline.setMinimumHeight(108 if mist else 122)
         self.timeline.update()
-        self.prev_button.setIcon(
-            make_transport_icon("prev", COLORS.get("transport", COLORS["light_accent"]))
-        )
-        self.next_button.setIcon(
-            make_transport_icon("next", COLORS.get("transport", COLORS["light_accent"]))
-        )
+        self.prev_button.update()
+        self.next_button.update()
         if hasattr(self, "immersive_page"):
             self.immersive_page.refresh_icons(self.player.playing)
         self._update_play_button()
 
     def _update_play_button(self) -> None:
-        self.play_button.setIcon(
-            make_transport_icon(
-                "pause" if self.player.playing else "play",
-                COLORS["accent_text"],
-            )
-        )
+        self.play_button.set_playing(self.player.playing)
         if hasattr(self, "immersive_page"):
             self.immersive_page.refresh_icons(self.player.playing)
 
@@ -3670,11 +3648,13 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "window_max_button"):
             return
         if self.isMaximized():
-            self.window_max_button.setText("❐")
+            self.window_max_button.set_kind("restore")
             self.window_max_button.setToolTip("还原")
+            self.window_max_button.setAccessibleName("还原窗口")
         else:
-            self.window_max_button.setText("□")
+            self.window_max_button.set_kind("max")
             self.window_max_button.setToolTip("最大化")
+            self.window_max_button.setAccessibleName("最大化")
 
     def _update_window_mask(self) -> None:
         if self.isMaximized() or self.isFullScreen():

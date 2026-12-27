@@ -15,7 +15,11 @@ from merodita.library import LibraryService
 from merodita.lyrics import ResolvedLyrics, parse_lyrics
 from merodita.paths import AppPaths
 from merodita.ui import main_window as ui
-from merodita.ui.lyrics_view import LyricsView, WHEEL_SEEK_STEP_MS
+from merodita.ui.lyrics_view import (
+    LYRIC_ANIMATION_SECONDS,
+    LYRIC_BROWSE_RETURN_SECONDS,
+    LyricsView,
+)
 from merodita.ui.theme import DEFAULT_FONT_FAMILY, apply_ui_theme
 from merodita.ui.widgets import ReturnArrowButton
 
@@ -173,7 +177,7 @@ def test_return_is_a_u_turn_arrow_button_and_clicking_lyrics_seeks_instead() -> 
         app.processEvents()
 
 
-def test_mouse_wheel_adjusts_progress_up_and_down_in_every_lyrics_mode() -> None:
+def test_mouse_wheel_browses_lyrics_without_seeking_in_every_mode() -> None:
     app = _app()
     for mode in ("compact", "standard", "immersive"):
         view = _timed_view(mode)
@@ -182,16 +186,34 @@ def test_mouse_wheel_adjusts_progress_up_and_down_in_every_lyrics_mode() -> None
         view.show()
         app.processEvents()
         seeks: list[int] = []
-        view.seek_requested.connect(lambda value, view=view, seeks=seeks: (seeks.append(value), view.set_position(value)))
+        view.seek_requested.connect(seeks.append)
         try:
-            _wheel(view, -120)
-            assert seeks[-1] == 20_000 + WHEEL_SEEK_STEP_MS
             _wheel(view, 120)
-            assert seeks[-1] == 20_000
-            # Boundary values are clamped to the track duration.
-            view._wheel_remainder = 0.0
-            _wheel(view, -120 * 20)
-            assert seeks[-1] == 60_000
+            assert seeks == []
+            assert view._position_ms == 20_000
+            assert view._current_index == 2  # playback line stays put
+            assert view._browse_index == 1
+            assert view._animating and view._visual_to == 1.0
+            assert view._visual_index == 2.0  # no abrupt jump
+            view._visual_started -= LYRIC_ANIMATION_SECONDS * 0.25
+            view._on_animation_tick()
+            assert 1.0 < view._visual_index < 2.0
+            view._visual_started -= LYRIC_ANIMATION_SECONDS
+            view._on_animation_tick()
+            assert view._visual_index == 1.0 and not view._animating
+            _wheel(view, -120)
+            assert view._browse_index == 2
+            _wheel(view, -120 * 10)
+            assert view._browse_index == 2  # clamped at last lyric line
+            assert seeks == []
+            # Leaving it idle for a few seconds returns softly to playback.
+            view._browse_changed_at -= LYRIC_BROWSE_RETURN_SECONDS + 0.1
+            view._on_animation_tick()
+            assert view._browse_index is None and view._animating
+            assert view._visual_to == 2.0
+            view._visual_started -= LYRIC_ANIMATION_SECONDS
+            view._on_animation_tick()
+            assert view._visual_index == 2.0
         finally:
             view.stop_animation()
             view.deleteLater()
@@ -233,7 +255,22 @@ def test_wheel_and_click_lyrics_seek_the_real_player_position(tmp_path: Path) ->
         assert win._playhead_ms == 5_000
         assert abs(win.player.position_ms - 5_000) <= 20
         assert view._current_index == 1
+        assert view._animating and view._visual_to == 1.0
+        assert view._visual_index != 1.0  # seek scrolls softly instead of snapping
         _wheel(view, -120)
+        app.processEvents()
+        # Scrolling only previews the next lyric; playback is untouched.
+        assert view._browse_index == 2
+        assert view._position_ms == 5_000
+        assert win._playhead_ms == 5_000
+        assert abs(win.player.position_ms - 5_000) <= 20
+        assert view._current_index == 1
+        assert view._animating and view._visual_to == 2.0
+        view._visual_started -= LYRIC_ANIMATION_SECONDS
+        view._on_animation_tick()
+        view.grab().toImage()
+        line = next(rect for index, rect in view._hit_lines if index == 2)
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=line.center().toPoint())
         app.processEvents()
         assert win._playhead_ms == 10_000
         assert abs(win.player.position_ms - 10_000) <= 20
