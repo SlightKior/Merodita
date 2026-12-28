@@ -39,6 +39,7 @@ from .widgets import (
     ElidedLabel,
     make_image_icon,
     make_image_qicon,
+    navigation_icon,
 )
 
 
@@ -202,6 +203,8 @@ class LibraryDialog(FramelessDialog):
         self._build_photos_tab()
         self._build_covers_tab()
         self._build_autoeq_tab()
+        for index, kind in enumerate(("curve", "photo", "albums", "settings")):
+            self.tabs.setTabIcon(index, navigation_icon(kind, selected="accent"))
         self.tabs.setCurrentIndex(max(0, min(3, tab_index)))
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self._ensure_tab(self.tabs.currentIndex())

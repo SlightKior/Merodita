@@ -357,6 +357,38 @@ QWidget#PlayerSurface {
     background: qlineargradient(x1:0,y1:0,x2:1,y2:0.85,
         stop:0 @base, stop:0.32 @glow, stop:0.64 @base, stop:1 @shade);
 }
+QMenu { border-radius: 12px; padding: 6px; border: 1px solid @shade; }
+QMenu::item { padding: 7px 22px; border-radius: 7px; }
+QMenu::item:selected { background: @glow; color: @ink; }
+QTabWidget#SettingsTabs::pane { background: transparent; border: none; }
+QListWidget#SettingsNavigation { background: transparent; border: none; outline: none; }
+QListWidget#SettingsNavigation::item { padding: 11px 14px; border-radius: 10px; }
+QListWidget#SettingsNavigation::item:hover { background: @base; }
+QListWidget#SettingsNavigation::item:selected { background: @glow; color: @accent; }
+QWidget#Sidebar QFrame#SideDivider { max-height: 1px; background: rgba(130,146,170,42); }
+QWidget#Sidebar QLineEdit, QWidget#Sidebar QComboBox, QWidget#Sidebar QDoubleSpinBox {
+    padding: 4px 8px; border-radius: 9px;
+}
+QWidget#Sidebar QPushButton:!hover:!checked:!disabled, QWidget#LibrarySidebar QPushButton:!hover:!checked:!disabled {
+    border-color: transparent;
+}
+QWidget#LibrarySidebar QListWidget#TrackList::item:selected {
+    background: rgba(110,152,230,38); border-radius: 10px;
+}
+QScrollBar:vertical { width: 7px; background: transparent; }
+QScrollBar::handle:vertical { border-radius: 3px; }
+QLabel#LibraryCount { color: @muted; padding: 2px 5px; font-size: 11px; }
+QToolButton#SectionToggle { background: transparent; color: @ink; border: none; border-radius: 8px; }
+QToolButton#SectionToggle:hover { background: @glow; color: @accent; }
+QWidget#LibrarySidebar QLineEdit { border-radius: 10px; padding: 6px 8px; }
+QWidget#LibrarySidebar QPushButton#GhostButton { padding: 6px 7px; border-radius: 9px; }
+QWidget#TopBar QPushButton#TopBarButton { padding: 7px 10px; }
+QWidget#TopBar QPushButton#TopBarButton:hover { background: @glow; border-radius: 10px; }
+QDialog#LibraryDialog QTabWidget::pane { background: transparent; border: none; }
+QDialog#LibraryDialog QTabBar::tab { color: @muted; padding: 9px 16px; border-radius: 10px; }
+QDialog#LibraryDialog QTabBar::tab:selected { color: @accent; background: @glow; border: none; }
+QDialog#LibraryDialog QTabBar::tab:hover { color: @ink; }
+QWidget#DialogWindowBar QLabel#DialogTitle { font-size: 21px; font-weight: 600; }
 QWidget#Stage, QWidget#TopBar, QWidget#SidebarHolder { background: transparent; border: none; }
 QWidget#LibrarySidebar, QWidget#Sidebar, QWidget#Footer { border-radius: 19px; margin: 5px; }
 QLabel#Brand { font-family: "Segoe UI"; font-size: 23px; }
@@ -413,7 +445,7 @@ QMenu, QMenu::item, QComboBox QAbstractItemView, QComboBox QAbstractItemView::it
 QMenu::item:selected { background: @accent; color: @base; }
 QComboBox QAbstractItemView::item:selected { background: @accent; color: @base; }
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: rgba(207,217,246,76); }
-QFrame#PluginRail, QFrame#PluginPanel {
+QFrame#Panel, QFrame#PluginRail, QFrame#PluginPanel {
     background: rgba(16,20,34,110); border: 1px solid rgba(230,238,255,26); border-radius: 19px;
 }
 QFrame#PluginSubpanel, QFrame#PluginMetric {
@@ -462,7 +494,7 @@ QMenu, QComboBox QAbstractItemView, QComboBox QAbstractItemView::item { backgrou
 QComboBox QAbstractItemView::item:selected { background: @accent; color: white; }
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: rgba(63,78,104,76); }
 QSlider::handle:horizontal { background: @accent; }
-QFrame#PluginRail, QFrame#PluginPanel {
+QFrame#Panel, QFrame#PluginRail, QFrame#PluginPanel {
     background: rgba(255,255,255,135); border: 1px solid rgba(255,255,255,128); border-radius: 19px;
 }
 QFrame#PluginSubpanel, QFrame#PluginMetric {
@@ -656,6 +688,7 @@ QWidget#Stage {
     background: qradialgradient(cx:0.5, cy:0.36, radius:0.95, fx:0.5, fy:0.25,
         stop:0 #2D5A7C, stop:0.5 #1A3550, stop:1 #0F2236);
 }
+QWidget#Stage[listening="true"] { background: transparent; }
 QWidget#Stage QLabel {
     color: #F4F8FC;
 }
@@ -739,6 +772,13 @@ QFrame#SideDivider {
     border: none;
 }
 
+QListWidget#ListeningQueue {
+    background: #142B43; padding: 10px; border-radius: 18px;
+    border: 1px solid #2D5A7C; outline: none;
+}
+QListWidget#ListeningQueue::item { padding: 13px 10px; border-radius: 9px; }
+QListWidget#ListeningQueue::item:hover { background: #2D5A7C; }
+QListWidget#ListeningQueue::item:selected { color: #0F2236; background: #7C9CC0; }
 QListView#TrackList, QListWidget#TrackList {
     background: transparent;
     border: none;
@@ -767,10 +807,8 @@ QLabel#TimeLabel {
     color: #DCE8F5;
     font-size: 12px;
 }
-QLabel#VolumeLabel {
-    color: #A9C0DA;
-    font-size: 11px;
-}
+QLabel#LibraryCount { color: #A9C0DA; font-size: 11px; }
+QToolButton#SectionToggle { border: none; background: transparent; color: #F4F8FC; }
 QLabel#RigWarning {
     color: #E0B36B;
     font-size: 11px;

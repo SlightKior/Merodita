@@ -244,7 +244,8 @@ def render_immersive_foreground(page: QWidget) -> QImage:
     view_image = render_view_foreground(view)
     view_pos = view.mapTo(page, QPoint(0, 0))
     painter.drawImage(QPointF(view_pos.x(), view_pos.y()), view_image)
-    for button in (page.prev_button, page.play_button, page.next_button):
+    for button in (page.prev_button, page.play_button, page.next_button, page.favorite,
+                   page.time, page.progress, page.mute, page.volume, page.queue, page.settings):
         button_image = render_widget_layer(button)
         position = button.mapTo(page, QPoint(0, 0))
         painter.drawImage(QPointF(position.x(), position.y()), button_image)
@@ -254,6 +255,15 @@ def render_immersive_foreground(page: QWidget) -> QImage:
 
 def render_surface_backdrop(host: QWidget, region: QRect) -> QPixmap:
     """Capture the themed PlayerSurface gradient so old content can fade alone."""
+
+    if hasattr(host, "wallpaper"):
+        background = QPixmap(region.size() * host.devicePixelRatioF())
+        background.setDevicePixelRatio(host.devicePixelRatioF())
+        painter = QPainter(background)
+        painter.translate(-region.topLeft())
+        host.wallpaper.draw(painter)
+        painter.end()
+        return background
 
     key = (
         host.width(),
@@ -714,7 +724,7 @@ class CoverMotionOverlay(QWidget):
             self._live_endpoint = 1 if live_endpoint else 0
         if target == self._target:
             return False
-        self._advance_phase()
+        # Reverse the last presented frame, excluding time spent capturing widgets.
         current = self._u
         self._from_u = current
         self._target = target
@@ -803,7 +813,12 @@ class CoverMotionOverlay(QWidget):
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         painter.translate(-plan.region.x(), -plan.region.y())
         painter.setOpacity(1.0)
-        painter.drawPixmap(plan.region.topLeft(), plan.backdrop)
+        wallpaper = getattr(self._host, "wallpaper", None)
+        if wallpaper is not None:
+            wallpaper.draw(painter)
+            wallpaper.fade.draw(painter)
+        else:
+            painter.drawPixmap(plan.region.topLeft(), plan.backdrop)
 
         if channels.album_alpha > 0.001:
             painter.setOpacity(_clamp01(channels.album_alpha))

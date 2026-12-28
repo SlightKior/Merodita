@@ -10,8 +10,8 @@
 
 Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Releases](https://github.com/SlightKior/Merodita/releases)：
 
-- `MeroditaSetup-4.4.1.exe`：安装版，当前用户安装，不需要管理员权限
-- `MeroditaPortable-4.4.1.exe`：单文件便携版，不需要安装
+- `MeroditaSetup-4.5.0.exe`：安装版，当前用户安装，不需要管理员权限
+- `MeroditaPortable-4.5.0.exe`：单文件便携版，不需要安装
 - `SHA256SUMS.txt` 与 `THIRD_PARTY_NOTICES.txt`：校验值和第三方许可
 
 发行文件目前未做代码签名，Windows SmartScreen 可能提示“未知发布者”。
@@ -52,6 +52,10 @@ Windows 10/11 x64 的安装包、单文件便携版和校验值见 [GitHub Relea
 - 28 个可自定义快捷键
 - 关闭窗口时直接退出，或隐藏到系统托盘继续播放
 - 无边框界面，普通窗口为轻微圆角，最大化时恢复标准矩形；本地播放和耳机模拟可离线使用
+
+## 4.5.0 Beaute
+
+聆听布局左侧展示专辑，右侧同步歌词。底栏播放列表支持直接选歌。新增分页面壁纸、动态背景、主题包和可选实时频谱，优化歌词滚动和播放控件。随机播放现在也会预渲染首次试听的歌曲。
 
 ## 4.4.1 界面动效升级
 
@@ -296,7 +300,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-测试范围包括曲线解析、DSP、Crossfeed、空间混响、插件工作台与页面应用、88 项器材清单与 SVG 载入、耳放联动选择与兼容性、器材 DSP/曲线/谐波/过采样、版本化配置与搭配、修改后自动自定义及还原、无照片耳机文字占位、歌曲爱心收藏、主界面内页面切换、最大字号布局、数值三角箭头、波形进度线、默认封面、声道微调、预渲染键、内存缓存、渲染缓存、自动响度、手动 PEQ、区间响度、播放次数、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。当前共 163 项测试。
+测试范围包括曲线解析、DSP、Crossfeed、空间混响、插件工作台与页面应用、88 项器材清单与 SVG 载入、耳放联动选择与兼容性、器材 DSP/曲线/谐波/过采样、版本化配置与搭配、修改后自动自定义及还原、无照片耳机文字占位、歌曲爱心收藏、主界面内页面切换、最大字号布局、数值三角箭头、波形进度线、默认封面、声道微调、预渲染键、内存缓存、渲染缓存、自动响度、手动 PEQ、区间响度、播放次数、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。
 
 ## 打包
 
@@ -320,7 +324,7 @@ foreach ($mode in 'onedir', 'onefile') {
 }
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
 if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
-Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.4.1.exe
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.5.0.exe
 Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 

@@ -15,6 +15,7 @@ from PySide6.QtGui import (
     QFontMetrics,
     QImage,
     QIcon,
+    QLinearGradient,
     QImageReader,
     QPainter,
     QPainterPath,
@@ -122,6 +123,98 @@ def _grid_color(alpha: int) -> QColor:
     return QColor(33, 58, 89, alpha + 9) if is_light_theme() else QColor(255, 255, 255, alpha)
 
 
+def navigation_icon(kind: str, *, selected="accent_text", normal="text") -> QIcon:
+    icon = QIcon()
+    for state, role in ((QIcon.Off, normal), (QIcon.On, selected)):
+        pixmap = QPixmap(64, 64)
+        pixmap.fill(Qt.transparent)
+        painter = QPainter(pixmap)
+        painter.scale(4, 4)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(QColor(COLORS[role]), 1.45, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        if kind == "library":
+            painter.drawRoundedRect(QRectF(1, 1, 14, 14), 4, 4)
+            painter.drawEllipse(QPointF(6, 10), 1.6, 1.3)
+            painter.drawLine(8, 10, 8, 5)
+            painter.drawLine(8, 5, 11, 4)
+        elif kind == "queue":
+            for y in (3, 8, 13):
+                painter.drawPoint(2, y)
+                painter.drawLine(6, y, 14, y)
+        elif kind == "folder":
+            path = QPainterPath()
+            path.moveTo(1, 12)
+            for x, y in ((1, 3), (6, 3), (8, 5), (15, 5), (15, 13), (1, 13)):
+                path.lineTo(x, y)
+            path.closeSubpath()
+            painter.drawPath(path)
+        elif kind == "albums":
+            painter.drawRoundedRect(QRectF(1, 5, 14, 9), 2, 2)
+            painter.drawLine(3, 2, 13, 2)
+            painter.drawEllipse(QPointF(8, 9.5), 2, 2)
+        elif kind == "search":
+            painter.drawEllipse(QPointF(7, 7), 5, 5)
+            painter.drawLine(11, 11, 15, 15)
+        elif kind == "settings":
+            for x, y in ((5, 3), (11, 8), (6, 13)):
+                painter.drawLine(1, y, x-2, y)
+                painter.drawLine(x+2, y, 15, y)
+                painter.drawEllipse(QPointF(x, y), 1.7, 1.7)
+        elif kind == "add":
+            painter.drawLine(2, 8, 14, 8)
+            painter.drawLine(8, 2, 8, 14)
+        elif kind == "back":
+            painter.drawLine(2, 8, 14, 8)
+            painter.drawLine(2, 8, 7, 3)
+            painter.drawLine(2, 8, 7, 13)
+        elif kind == "assets":
+            for x in (1, 10):
+                for y in (1, 10):
+                    painter.drawRoundedRect(QRectF(x, y, 5, 5), 1.3, 1.3)
+        elif kind == "photo":
+            painter.drawRoundedRect(QRectF(1, 2, 14, 12), 2, 2)
+            painter.drawEllipse(QPointF(5, 6), 1.2, 1.2)
+            painter.drawLine(2, 13, 9, 7)
+            painter.drawLine(9, 7, 15, 12)
+        elif kind == "output":
+            painter.drawRoundedRect(QRectF(1, 3, 14, 10), 2, 2)
+            painter.drawEllipse(QPointF(11, 8), 2, 2)
+            painter.drawLine(4, 7, 6, 7)
+            painter.drawLine(4, 9, 5, 9)
+        elif kind == "interval":
+            for x, height in ((2, 2), (5, 5), (8, 3), (11, 7), (14, 2)):
+                painter.drawLine(x, 8-height, x, 8+height)
+        elif kind == "curve":
+            path = QPainterPath(QPointF(1, 11))
+            path.cubicTo(4, 11, 3, 3, 6, 4)
+            path.cubicTo(9, 5, 9, 15, 12, 10)
+            path.lineTo(15, 5)
+            painter.drawPath(path)
+        elif kind == "crossfeed":
+            for _ in range(2):
+                painter.drawLine(1, 5, 14, 5)
+                painter.drawLine(11, 2, 14, 5)
+                painter.drawLine(11, 8, 14, 5)
+                painter.translate(16, 16)
+                painter.rotate(180)
+        elif kind == "reverb":
+            for x in (2, 6, 10):
+                painter.drawArc(x - 7, 2, 12, 12, -65 * 16, 130 * 16)
+        elif kind == "ambient":
+            painter.drawArc(4, 1, 8, 8, 0, 180 * 16)
+            for y in (6, 10, 14):
+                wave = QPainterPath(QPointF(1, y))
+                wave.cubicTo(6, y-3, 10, y+3, 15, y)
+                painter.drawPath(wave)
+        elif kind == "listen":
+            painter.drawArc(2, 2, 12, 12, 0, 180*16)
+            for x in (2, 11):
+                painter.drawRoundedRect(QRectF(x, 8, 3, 6), 1, 1)
+        painter.end()
+        icon.addPixmap(pixmap, QIcon.Normal, state)
+    return icon
+
+
 def make_transport_icon(kind: str, color: str = "#DCE8F5") -> QIcon:
     size = 64
     pixmap = QPixmap(size, size)
@@ -196,62 +289,15 @@ HEART_RED = "#FF3B5C"
 
 
 def _heart_path(center: QPointF, size: float) -> QPainterPath:
-    """A balanced rounded heart with a clear notch and soft bottom point."""
-
-    radius = size / 2.0
-    cx, cy = center.x(), center.y()
     path = QPainterPath()
-    path.moveTo(cx, cy + radius * 0.92)
-    path.cubicTo(
-        cx - radius * 0.28,
-        cy + radius * 0.68,
-        cx - radius * 1.05,
-        cy + radius * 0.18,
-        cx - radius * 1.05,
-        cy - radius * 0.30,
-    )
-    path.cubicTo(
-        cx - radius * 1.05,
-        cy - radius * 0.72,
-        cx - radius * 0.62,
-        cy - radius * 0.94,
-        cx - radius * 0.30,
-        cy - radius * 0.78,
-    )
-    path.cubicTo(
-        cx - radius * 0.12,
-        cy - radius * 0.68,
-        cx - radius * 0.03,
-        cy - radius * 0.54,
-        cx,
-        cy - radius * 0.34,
-    )
-    path.cubicTo(
-        cx + radius * 0.03,
-        cy - radius * 0.54,
-        cx + radius * 0.12,
-        cy - radius * 0.68,
-        cx + radius * 0.30,
-        cy - radius * 0.78,
-    )
-    path.cubicTo(
-        cx + radius * 0.62,
-        cy - radius * 0.94,
-        cx + radius * 1.05,
-        cy - radius * 0.72,
-        cx + radius * 1.05,
-        cy - radius * 0.30,
-    )
-    path.cubicTo(
-        cx + radius * 1.05,
-        cy + radius * 0.18,
-        cx + radius * 0.28,
-        cy + radius * 0.68,
-        cx,
-        cy + radius * 0.92,
-    )
+    path.moveTo(0, 0.43)
+    path.cubicTo(-0.08, 0.39, -0.49, 0.12, -0.49, -0.15)
+    path.cubicTo(-0.49, -0.44, -0.19, -0.53, 0, -0.29)
+    path.cubicTo(0.19, -0.53, 0.49, -0.44, 0.49, -0.15)
+    path.cubicTo(0.49, 0.12, 0.08, 0.39, 0, 0.43)
     path.closeSubpath()
-    return path
+    from PySide6.QtGui import QTransform
+    return QTransform().translate(center.x(), center.y()).scale(size, size).map(path)
 
 
 class FavoriteHeartButton(QPushButton):
@@ -277,7 +323,7 @@ class FavoriteHeartButton(QPushButton):
         keys = [(0.0, scale), (0.25, 0.92), (0.58, 1.16), (1.0, 1.0)]
         if not favorite:
             keys = [(0.0, scale), (0.40, 0.90), (1.0, 1.0)]
-        self._feedback.run(240 if favorite else 170, keys)
+        self._feedback.run(340 if favorite else 190, keys)
 
     def clear_feedback(self):
         self._feedback.stop()
@@ -305,7 +351,7 @@ class FavoriteHeartButton(QPushButton):
             painter.setPen(QPen(focus, 1.1))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(center, self.width() / 2.0 - 3.0, self.height() / 2.0 - 3.0)
-        heart = _heart_path(center, 20.0 * self._feedback.scale())
+        heart = _heart_path(center, 21.5 * self._feedback.scale())
         if self.isChecked():
             color = QColor(HEART_RED if enabled else COLORS["disabled_text"])
             if not enabled:
@@ -313,6 +359,14 @@ class FavoriteHeartButton(QPushButton):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(color)
             painter.drawPath(heart)
+            if self._feedback_favorite and self._feedback.state() == self._feedback.State.Running:
+                progress = self._feedback.currentTime() / self._feedback.duration()
+                color.setAlphaF(math.sin(math.pi * progress))
+                painter.setBrush(color)
+                for i in range(7):
+                    angle = math.tau * i / 7
+                    point = center + QPointF(math.cos(angle), math.sin(angle)) * (10 + 7 * progress)
+                    painter.drawEllipse(point, 1.35, 1.35)
         else:
             if not enabled:
                 color = QColor(COLORS["disabled_text"])
@@ -339,7 +393,7 @@ class FavoriteHeartButton(QPushButton):
 
 
 class ReturnArrowButton(QPushButton):
-    """Vector U-turn arrow used for returning from lyrics to the player."""
+    """Rounded chevron used for returning from lyrics to the player."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -384,26 +438,12 @@ class ReturnArrowButton(QPushButton):
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         path = QPainterPath()
-        path.moveTo(cx + s * 0.36, cy + s * 0.46)
-        path.lineTo(cx + s * 0.36, cy - s * 0.02)
-        path.cubicTo(
-            cx + s * 0.36,
-            cy - s * 0.34,
-            cx + s * 0.16,
-            cy - s * 0.44,
-            cx - s * 0.04,
-            cy - s * 0.44,
-        )
-        path.lineTo(cx - s * 0.20, cy - s * 0.44)
+        if self.isDown():
+            painter.translate(0, 2)
+        path.moveTo(cx - s * 0.43, cy - s * 0.19)
+        path.lineTo(cx, cy + s * 0.23)
+        path.lineTo(cx + s * 0.43, cy - s * 0.19)
         painter.drawPath(path)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(color)
-        head = QPainterPath()
-        head.moveTo(cx - s * 0.52, cy - s * 0.44)
-        head.lineTo(cx - s * 0.24, cy - s * 0.67)
-        head.lineTo(cx - s * 0.24, cy - s * 0.21)
-        head.closeSubpath()
-        painter.drawPath(head)
         painter.end()
 
 
@@ -457,7 +497,9 @@ class NetEaseTransportButton(QPushButton):
         triangle.lineTo(cx + sign * s * 0.24, cy)
         triangle.lineTo(cx - sign * s * 0.38, cy + s * 0.40)
         triangle.closeSubpath()
+        painter.setPen(QPen(color, s * 0.105, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         painter.drawPath(triangle)
+        painter.setPen(Qt.NoPen)
         bar_x = cx + sign * s * 0.38
         painter.drawRoundedRect(
             QRectF(bar_x - s * 0.075, cy - s * 0.40, s * 0.15, s * 0.80),
@@ -476,6 +518,7 @@ class NetEasePlayButton(QPushButton):
         self.setObjectName("NetEasePlayButton")
         self.setFlat(True)
         self.setFixedSize(48, 48)
+        self.setStyleSheet("min-height:48px;max-height:48px;padding:0;border:none;")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -483,6 +526,7 @@ class NetEasePlayButton(QPushButton):
         self.setAccessibleName("播放或暂停")
         self.setToolTip("播放或暂停")
         self._feedback = PaintAnimation(self)
+        self._morph = PaintAnimation(self)
         self._feedback_enabled = False
         self.pressed.connect(self._press_feedback)
         self.released.connect(self._release_feedback)
@@ -490,6 +534,7 @@ class NetEasePlayButton(QPushButton):
     def set_feedback_enabled(self, enabled):
         self._feedback_enabled = enabled
         if not enabled:
+            self._morph.stop()
             self._feedback.stop()
             self.update()
 
@@ -505,6 +550,11 @@ class NetEasePlayButton(QPushButton):
             else:
                 self._feedback.run(95, [(0.0, scale), (1.0, 1.0)])
 
+    def _progress(self):
+        if self._morph.state() == self._morph.State.Running:
+            return float(self._morph.currentValue())
+        return float(self._playing)
+
     def _visual_scale(self):
         if self._feedback.state() == self._feedback.State.Running:
             return self._feedback.scale()
@@ -512,11 +562,14 @@ class NetEasePlayButton(QPushButton):
 
     def hideEvent(self, event):
         self._feedback.stop()
+        self._morph.stop()
         super().hideEvent(event)
 
     def set_playing(self, playing: bool) -> None:
         playing = bool(playing)
         if playing != self._playing:
+            if self._feedback_enabled and self.isVisible():
+                self._morph.run(190, [(0.0, self._progress()), (1.0, float(playing))])
             self._playing = playing
             self.update()
 
@@ -536,34 +589,40 @@ class NetEasePlayButton(QPushButton):
         scale = self._visual_scale()
         painter.scale(scale, scale)
         painter.translate(-center)
-        radius = min(self.width(), self.height()) / 2.0 - 1.0
+        radius = min(self.width(), self.height()) / 2.0 - 2.5
+        glass = self.height() >= 60 and enabled
+        if glass:
+            fill = QColor(COLORS["text_strong"])
+            fill.setAlpha(56 if self.underMouse() else 32)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(fill)
         painter.drawEllipse(center, radius, radius)
         glyph = QColor(COLORS["accent_text"] if enabled else COLORS["disabled_text"])
+        if glass:
+            glyph = QColor(COLORS["text_strong"])
         if not enabled:
             glyph.setAlpha(190)
         painter.setBrush(glyph)
         s = min(self.width(), self.height())
         cx, cy = center.x(), center.y()
-        if self._playing:
-            bar_w, bar_h = s * 0.105, s * 0.34
-            gap = s * 0.105
-            painter.drawRoundedRect(
-                QRectF(cx - gap - bar_w / 2.0, cy - bar_h / 2.0, bar_w, bar_h),
-                bar_w * 0.42,
-                bar_w * 0.42,
-            )
-            painter.drawRoundedRect(
-                QRectF(cx + gap - bar_w / 2.0, cy - bar_h / 2.0, bar_w, bar_h),
-                bar_w * 0.42,
-                bar_w * 0.42,
-            )
-        else:
+        phase = self._progress()
+        painter.translate(cx, cy)
+        painter.scale(s, s)
+        painter.setPen(QPen(glyph, 0.053, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        # Both halves meet to form the triangle, then separate into bars.
+        for left, right, h1, h2, target in (
+            (-0.108, 0.036, 0.158, 0.079, -0.105),
+            (0.036, 0.18, 0.079, 0.0, 0.105),
+        ):
+            x1 = left + (target - 0.03 - left) * phase
+            x2 = right + (target + 0.03 - right) * phase
+            y1 = h1 + (0.145 - h1) * phase
+            y2 = h2 + (0.145 - h2) * phase
             path = QPainterPath()
-            path.moveTo(cx - s * 0.115, cy - s * 0.19)
-            path.lineTo(cx + s * 0.205, cy)
-            path.lineTo(cx - s * 0.115, cy + s * 0.19)
+            path.moveTo(x1, -y1)
+            path.lineTo(x2, -y2)
+            path.lineTo(x2, y2)
+            path.lineTo(x1, y1)
             path.closeSubpath()
             painter.drawPath(path)
         painter.end()
@@ -1243,8 +1302,8 @@ class ImageCard(QWidget):
         if self._kind == "cover":
             if include_cover:
                 self._paint_cover(painter, content)
-        elif self._kind == "original":
-            self._paint_original(painter, content)
+        elif self._kind in ("original", "empty_source"):
+            self._paint_audio_symbol(painter, content)
         else:
             self._paint_headphone(painter, content)
 
@@ -1258,8 +1317,8 @@ class ImageCard(QWidget):
         has_photo = self._pixmap is not None and not self._pixmap.isNull()
         painter.setPen(Qt.NoPen)
         if cover:
-            for spread in range(8, 0, -1):
-                painter.setBrush(QColor(21, 30, 55, 2 * (9 - spread)))
+            for spread in range(13, 0, -1):
+                painter.setBrush(QColor(21, 30, 55, max(1, (14 - spread) // 2)))
                 shadow = card.adjusted(-spread / 2, 7 - spread, spread / 2, 7 + spread)
                 painter.drawRoundedRect(shadow, 18 + spread, 18 + spread)
 
@@ -1271,8 +1330,8 @@ class ImageCard(QWidget):
         painter.setPen(QPen(QColor(255, 255, 255, 96 if is_light_theme() else 32), 1))
         painter.drawRoundedRect(card, 18, 18)
 
-        if self._kind == "original":
-            self._paint_original(painter, card)
+        if self._kind in ("original", "empty_source"):
+            self._paint_audio_symbol(painter, card)
         elif has_photo and (include_cover or self._kind != "cover"):
             self._paint_mist_photo(painter, card, cover)
         elif self._kind == "headphone":
@@ -1409,14 +1468,26 @@ class ImageCard(QWidget):
             self._placeholder,
         )
 
-    def _paint_original(self, painter: QPainter, content: QRectF) -> None:
+    def _paint_audio_symbol(self, painter: QPainter, content: QRectF) -> None:
         center = content.center()
-        radius = min(content.width(), content.height()) * 0.16
+        radius = max(24.0, min(content.width(), content.height()) * 0.16)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(COLORS["light_accent"]))
+        background = QColor(COLORS["light_accent"])
+        if COLORS.get("mist") and not is_light_theme():
+            background.setAlpha(32)
+        painter.setBrush(background)
         painter.drawEllipse(center, radius, radius)
-        painter.setPen(QPen(QColor(COLORS["border_light"]), 3))
-        # 简单扬声器与声波图形。
+        if self._kind == "empty_source":
+            color = QColor(COLORS["accent"] if COLORS.get("mist") else COLORS["border_light"])
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(color, 2.5, Qt.SolidLine, Qt.RoundCap))
+            painter.drawArc(QRectF(center.x() - 13, center.y() - 13, 26, 26), 0, 180 * 16)
+            painter.setBrush(color)
+            painter.setPen(Qt.NoPen)
+            for offset in (-14, 6):
+                painter.drawRoundedRect(QRectF(center.x() + offset, center.y() - 1, 8, 14), 3, 3)
+            return
+
         speaker = QPainterPath()
         speaker.moveTo(center.x() - 12, center.y() - 6)
         speaker.lineTo(center.x() - 3, center.y() - 6)
@@ -2017,6 +2088,8 @@ class ResponseCurveCard(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._curve: CurveData | None = None
+        self.setMouseTracking(True)
+        self._plot_info = None
         self._placeholder = "暂无频响曲线"
         self._flat = False
         self._color_role = "accent"
@@ -2034,6 +2107,7 @@ class ResponseCurveCard(QWidget):
         color: str | None = None,
     ) -> None:
         self._curve = curve
+        self._plot_info = None
         self._placeholder = placeholder
         self._flat = flat
         self._color_role = "wave" if color == COLORS["wave"] else "accent"
@@ -2044,6 +2118,19 @@ class ResponseCurveCard(QWidget):
         if event.button() == Qt.LeftButton:
             self.clicked.emit()
         super().mouseReleaseEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._plot_info:
+            plot, low, high, normalized = self._plot_info
+            if plot.contains(event.position()):
+                ratio = (event.position().x() - plot.left()) / plot.width()
+                log_hz = low + ratio * (high - low)
+                db = 0 if normalized is None else np.interp(
+                    log_hz, np.log10(normalized.freq), normalized.spl
+                )
+                self.setToolTip(f"{10 ** log_hz:.0f} Hz    {db:+.2f} dB")
+                return
+        self.setToolTip("")
 
     def _mist_header(self, painter: QPainter, rect: QRectF, color: QColor) -> QRectF:
         light = is_light_theme()
@@ -2116,24 +2203,14 @@ class ResponseCurveCard(QWidget):
             painter.end()
             return
 
-        if self._flat:
-            normalized = None
-        elif self._curve is None:
-            painter.setPen(QColor(COLORS["text_muted"]))
-            area = rect.adjusted(9, 31, -9, -9) if mist else plot
-            painter.drawText(area, Qt.AlignCenter, self._placeholder)
-            painter.end()
-            return
-        else:
+        normalized = None
+        if not self._flat and self._curve is not None:
             try:
                 normalized = self._curve.normalized(1000.0, require_anchor=False)
             except Exception:
                 normalized = None
-            if normalized is None or normalized.freq.size < 2:
-                painter.setPen(QColor(COLORS["text_muted"]))
-                painter.drawText(plot, Qt.AlignCenter, self._placeholder)
-                painter.end()
-                return
+            if normalized is not None and normalized.freq.size < 2:
+                normalized = None
 
         low = max(20.0, float(normalized.f_min) if normalized is not None else 20.0)
         high = min(20000.0, float(normalized.f_max) if normalized is not None else 20000.0)
@@ -2145,11 +2222,24 @@ class ResponseCurveCard(QWidget):
         def x_for(frequency: float) -> float:
             return plot.left() + (math.log10(frequency) - log_low) / (log_high - log_low) * plot.width()
 
+        missing = normalized is None and not self._flat
+        if missing:
+            painter.setOpacity(0.45)
         if mist:
             self._mist_axes(painter, plot, low, high, x_for)
         else:
             self._classic_axes(painter, plot, low, high, x_for)
 
+        if missing:
+            painter.setOpacity(1.0)
+            painter.setFont(ui_font(8.0))
+            painter.setPen(QColor(COLORS["text_muted"]))
+            text = painter.fontMetrics().elidedText(self._placeholder, Qt.ElideRight, int(plot.width()))
+            painter.drawText(plot, Qt.AlignCenter, text)
+            painter.end()
+            return
+
+        self._plot_info = plot, log_low, log_high, normalized
         if normalized is None:
             y = plot.center().y()
             painter.setPen(QPen(color, 2.0))
@@ -2176,6 +2266,18 @@ class ResponseCurveCard(QWidget):
                 path.moveTo(x, y)
             else:
                 path.lineTo(x, y)
+        if mist:
+            area = QPainterPath(path)
+            area.lineTo(plot.bottomRight())
+            area.lineTo(plot.bottomLeft())
+            area.closeSubpath()
+            gradient = QLinearGradient(plot.topLeft(), plot.bottomLeft())
+            tint = QColor(color)
+            tint.setAlpha(64)
+            gradient.setColorAt(0, tint)
+            tint.setAlpha(0)
+            gradient.setColorAt(1, tint)
+            painter.fillPath(area, gradient)
         painter.setPen(QPen(color, 1.8 if mist else 2.0))
         painter.setBrush(Qt.NoBrush)
         painter.drawPath(path)
@@ -2238,6 +2340,7 @@ class HeadphoneTile(QWidget):
         self.link.setCursor(Qt.PointingHandCursor)
         self.link.clicked.connect(self.link_clicked.emit)
         layout.addWidget(self.title)
+        # Keep both headphone columns aligned even when one status is empty.
         layout.addWidget(self.subtitle)
         layout.addWidget(self.link, 0, Qt.AlignHCenter)
         self.link.setVisible(False)
@@ -2289,7 +2392,6 @@ class HeadphoneTile(QWidget):
         )
         self.link.setText(link_text)
         self.link.setVisible(bool(link_text))
-        self.subtitle.setVisible(bool(subtitle))
         self.link.setMaximumWidth(160)
 
 

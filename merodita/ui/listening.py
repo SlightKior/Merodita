@@ -1,0 +1,327 @@
+"""Compact listening controls shared by the immersive view."""
+from functools import lru_cache
+
+import numpy as np
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (
+    QApplication, QFrame, QHeaderView, QLabel, QSlider, QToolButton, QToolTip,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+)
+
+from .theme import COLORS
+
+
+@lru_cache(maxsize=4)
+def _spectrum_bins(rate):
+    # Logarithmic bands with unique FFT bins even at low frequencies.
+    window = np.hanning(4096).astype(np.float32)
+    frequencies = np.geomspace(30, min(rate / 2, 20000), 81)
+    edges = np.unique(np.maximum(1, np.rint(frequencies * len(window) / rate).astype(int)))
+    return window, edges
+
+
+def spectrum_levels(samples, rate, position_ms):
+    window, edges = _spectrum_bins(rate)
+    start = max(0, round(position_ms * rate / 1000) - len(window) // 2)
+    block = samples[start:start + len(window)]
+    if block.ndim == 1:
+        block = block[:, None]
+    # Measure both channels separately so opposite phases cannot cancel.
+    transform = np.fft.rfft(block * window[:len(block), None], n=len(window), axis=0)
+    magnitude = np.max(np.abs(transform[:edges[-1]]), axis=1) * (4 / len(window))
+    peaks = np.maximum.reduceat(magnitude, edges[:-1])
+    return np.clip(1 + np.log10(np.maximum(peaks, 1e-4)) / 3.6, 0, 1)
+
+
+class ListeningProgress(QSlider):
+    seek = Signal(int)
+
+    def __init__(self):
+        super().__init__(Qt.Horizontal)
+        self.setAccessibleName("歌曲进度")
+        self.setMouseTracking(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedHeight(46)
+        self.wave = None
+        self.levels = None
+        self.bars = None
+        self.setRange(0, 0)
+        self.setSingleStep(5000)
+        self.setPageStep(15000)
+
+    def sync(self, current, duration, wave):
+        if wave is not self.wave:
+            self.wave = wave
+            self.bars = None
+            self.update()
+        self.setRange(0, duration)
+        if not self.isSliderDown():
+            self.setValue(current)
+
+    def show_spectrum(self, samples, rate, position_ms):
+        levels = spectrum_levels(samples, rate, position_ms)
+        if self.levels is not None and len(self.levels) == len(levels):
+            levels = np.maximum(levels, self.levels * 0.75)
+        self.levels = levels
+        self.update()
+
+    def clear_spectrum(self):
+        if self.levels is not None:
+            self.levels = None
+            self.update()
+
+    def resizeEvent(self, event):
+        self.bars = None
+        super().resizeEvent(event)
+
+    def position(self, event):
+        ratio = (event.position().x() - 6) / max(1, self.width() - 12)
+        return round(self.maximum() * min(1, max(0, ratio)))
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self.maximum():
+            self.setSliderDown(True)
+            self.setValue(self.position(event))
+
+    def mouseMoveEvent(self, event):
+        value = self.position(event)
+        if self.isSliderDown():
+            self.setValue(value)
+        if self.maximum():
+            QToolTip.showText(event.globalPosition().toPoint(), f"{value//60000:02}:{value//1000%60:02}", self)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self.isSliderDown():
+            self.setSliderDown(False)
+            self.seek.emit(self.position(event))
+
+    def keyPressEvent(self, event):
+        before = self.value()
+        super().keyPressEvent(event)
+        if before != self.value():
+            self.seek.emit(self.value())
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        width = max(1, self.width() - 12)
+        y = self.height() - 7
+        x = 6 + width * self.value() / max(1, self.maximum())
+        ink = QColor(COLORS["text"])
+        if self.levels is not None and len(self.levels):
+            step = width / len(self.levels)
+            bars = QPainterPath()
+            for index, level in enumerate(self.levels):
+                pos = 6 + step * (index + 0.5)
+                bars.moveTo(pos, y - 11)
+                bars.lineTo(pos, y - 12 - float(level) * 22)
+            color = QColor(COLORS["accent"])
+            color.setAlpha(165)
+            painter.setPen(QPen(color, min(step * 0.52, 6), Qt.SolidLine, Qt.RoundCap))
+            painter.drawPath(bars)
+        elif self.wave is not None and self.wave.bins:
+            if self.bars is None:
+                self.bars = QPainterPath()
+                count = max(1, width // 7)
+                for i in range(count):
+                    start = i * self.wave.bins // count
+                    stop = max(start + 1, (i + 1) * self.wave.bins // count)
+                    peak = max(self.wave.maximum[start:stop].max(), -self.wave.minimum[start:stop].min())
+                    pos = 6 + width * (i + 0.5) / count
+                    self.bars.moveTo(pos, y - 10)
+                    self.bars.lineTo(pos, y - 11 - min(1, float(peak)) * 23)
+            ink.setAlpha(92)
+            painter.setPen(QPen(ink, 3, Qt.SolidLine, Qt.RoundCap))
+            painter.drawPath(self.bars)
+        ink.setAlpha(56)
+        thick = 4 if self.underMouse() or self.hasFocus() else 2
+        painter.setPen(QPen(ink, thick, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(6, y, 6 + width, y)
+        ink.setAlpha(220)
+        painter.setPen(QPen(ink, thick, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(6, y), QPointF(x, y))
+        if self.underMouse() or self.isSliderDown() or self.hasFocus():
+            painter.setBrush(ink)
+            painter.drawEllipse(QPointF(x, y), 3.5, 3.5)
+        painter.end()
+
+
+class ListeningIcon(QToolButton):
+    def __init__(self, kind, title):
+        super().__init__()
+        self.kind = kind
+        self.setAccessibleName(title)
+        self.setToolTip(title)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(38, 38)
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.translate(19, 19)
+        ink = QColor(COLORS["text"])
+        if self.underMouse() or self.hasFocus():
+            ink.setAlpha(36)
+            painter.setBrush(ink)
+            painter.setPen(Qt.NoPen)
+            painter.drawEllipse(QPointF(), 18, 18)
+            ink.setAlpha(255)
+        painter.setPen(QPen(ink, 1.9, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(Qt.NoBrush)
+        if self.isDown():
+            painter.scale(0.9, 0.9)
+        if self.kind in ("loop_list", "loop_one"):
+            painter.drawRoundedRect(QRectF(-10, -7, 20, 14), 5, 5)
+            for _ in range(2):
+                painter.drawLine(1, -10, 4, -7)
+                painter.drawLine(4, -7, 1, -4)
+                painter.rotate(180)
+            if self.kind == "loop_one":
+                painter.drawLine(-2, -1, 0, -3)
+                painter.drawLine(0, -3, 0, 3)
+        elif self.kind == "sequential":
+            for y in (-6, 0, 6):
+                painter.drawLine(-10, y, 1, y)
+            painter.drawLine(6, -2, 10, 2)
+            painter.drawLine(10, 2, 6, 6)
+        elif self.kind == "shuffle":
+            for side in (-1, 1):
+                y = side * 6
+                path = QPainterPath(QPointF(-10, -y))
+                path.cubicTo(0, -y, -2, y, 9, y)
+                painter.drawPath(path)
+                painter.drawLine(6, y - 3, 9, y)
+                painter.drawLine(6, y + 3, 9, y)
+        elif self.kind == "queue":
+            for y in (-6, 0, 6):
+                painter.drawLine(-5, y, 10, y)
+                painter.drawPoint(-10, y)
+        elif self.kind == "settings":
+            for x, y in ((-3, -6), (4, 0), (-5, 6)):
+                painter.drawLine(-10, y, x-2, y)
+                painter.drawLine(x+2, y, 10, y)
+                painter.drawEllipse(QPointF(x, y), 2, 2)
+        else:
+            path = QPainterPath()
+            path.moveTo(-10, -3)
+            for x, y in ((-6, -3), (-1, -8), (-1, 8), (-6, 3), (-10, 3)):
+                path.lineTo(x, y)
+            path.closeSubpath()
+            painter.drawPath(path)
+            if self.isChecked():
+                painter.drawLine(4, -3, 10, 3)
+                painter.drawLine(4, 3, 10, -3)
+            else:
+                for radius in (5, 9):
+                    painter.drawArc(1-radius, -radius, radius*2, radius*2, -45*16, 90*16)
+        painter.end()
+
+
+class ListeningQueue(QFrame):
+    chosen = Signal(int)
+
+    def __init__(self, parent, anchor):
+        super().__init__(parent)
+        self.anchor = anchor
+        self.setObjectName("ListeningQueue")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 18, 14, 12)
+        layout.setSpacing(12)
+        self.heading = QLabel()
+        layout.addWidget(self.heading)
+        self.rows = QTreeWidget()
+        self.rows.setAccessibleName("播放列表")
+        self.rows.setColumnCount(4)
+        self.rows.setHeaderHidden(True)
+        self.rows.setRootIsDecorated(False)
+        self.rows.setUniformRowHeights(True)
+        self.rows.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.rows.setCursor(Qt.PointingHandCursor)
+        header = self.rows.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(1, QHeaderView.Stretch)
+        self.rows.setColumnWidth(0, 42)
+        self.rows.setColumnWidth(2, 104)
+        self.rows.setColumnWidth(3, 68)
+        layout.addWidget(self.rows)
+        self.rows.itemClicked.connect(self.activate)
+        self.rows.itemActivated.connect(self.activate)
+        self.motion = QPropertyAnimation(self, b"pos", self)
+        self.hide()
+        self.motion.setDuration(185)
+        self.motion.setEasingCurve(QEasingCurve.OutCubic)
+
+    def activate(self, item, column):
+        if self.isVisible():
+            self.hide()
+            self.chosen.emit(item.data(0, Qt.UserRole))
+
+    def populate(self, tracks, current):
+        self.heading.setText(f"  播放列表   ·   {len(tracks)} 首" if tracks else "  播放列表为空")
+        self.rows.clear()
+        selected = None
+        for index, track in enumerate(tracks, 1):
+            active = selected is None and current and track.id == current.id
+            seconds = track.duration_ms // 1000
+            row = QTreeWidgetItem(self.rows, [
+                "▶" if active else str(index), track.title, track.artist,
+                f"{seconds // 60:02}:{seconds % 60:02}",
+            ])
+            row.setData(0, Qt.UserRole, track.id)
+            row.setTextAlignment(0, Qt.AlignCenter)
+            row.setToolTip(1, track.title)
+            row.setToolTip(2, track.artist)
+            for column in (0, 2, 3):
+                row.setForeground(column, QColor(COLORS["text_muted"]))
+            if active:
+                selected = row
+        if selected:
+            self.rows.setCurrentItem(selected)
+            self.rows.scrollToItem(selected, QTreeWidget.PositionAtCenter)
+
+    def open_queue(self, tracks, current, animate):
+        self.setStyleSheet(f"""
+            #ListeningQueue {{ background: {COLORS['panel']}; border: 1px solid {COLORS['border']}; border-radius: 18px; }}
+            #ListeningQueue QLabel {{ font-size: 17px; font-weight: 600; color: {COLORS['text']}; background: transparent; }}
+            #ListeningQueue QTreeWidget {{ background: transparent; color: {COLORS['text']}; border: none; outline: none; }}
+            #ListeningQueue QTreeWidget::item {{ height: 44px; border: none; }}
+            #ListeningQueue QTreeWidget::item:hover {{ background: {COLORS['border']}; }}
+            #ListeningQueue QTreeWidget::item:selected {{ background: {COLORS['accent']}; color: {COLORS['accent_text']}; }}
+        """)
+        point = self.anchor.mapTo(self.parentWidget(), QPoint(self.anchor.width(), -14))
+        self.resize(min(460, point.x() - 12), min(point.y() - 20, 88 + 44 * min(10, max(1, len(tracks)))))
+        end = point - QPoint(self.width(), self.height())
+        self.move(end)
+        self.show()
+        self.raise_()
+        self.populate(tracks, current)
+        self.rows.setFocus()
+        QApplication.instance().installEventFilter(self)
+        if animate:
+            self.motion.setStartValue(end + QPoint(0, 18))
+            self.motion.setEndValue(end)
+            self.motion.start()
+
+    def hideEvent(self, event):
+        QApplication.instance().removeEventFilter(self)
+        self.motion.stop()
+        super().hideEvent(event)
+
+    def eventFilter(self, obj, event):
+        kind = event.type()
+        if kind == QEvent.KeyPress and event.key() == Qt.Key_Escape:
+            self.hide()
+            self.anchor.setFocus()
+            return True
+        if kind == QEvent.MouseButtonPress:
+            point = event.globalPosition().toPoint()
+            if not any(w.rect().contains(w.mapFromGlobal(point)) for w in (self, self.anchor)):
+                self.hide()
+        if obj is self.parentWidget() and kind in (QEvent.Resize, QEvent.WindowDeactivate):
+            self.hide()
+        return False

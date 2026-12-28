@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QListWidget,
     QPushButton,
     QScrollArea,
     QTabWidget,
@@ -21,7 +22,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..paths import AppPaths, package_asset
+from .appearance_editor import AppearanceEditor
 from .app_dialogs import FramelessDialog, WindowBar
 from .motion_settings import MotionSettingsPage
 from .motion_preferences import MotionPreferences
@@ -82,7 +85,16 @@ class SettingsDialog(FramelessDialog):
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("SettingsTabs")
-        root.addWidget(self.tabs, 1)
+        body = QHBoxLayout()
+        body.setSpacing(18)
+        self.navigation = QListWidget()
+        self.navigation.setObjectName("SettingsNavigation")
+        self.navigation.setFixedWidth(148)
+        self.navigation.setSpacing(3)
+        self.navigation.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        body.addWidget(self.navigation)
+        body.addWidget(self.tabs, 1)
+        root.addLayout(body, 1)
 
         general = QWidget()
         general_layout = QVBoxLayout(general)
@@ -209,6 +221,9 @@ class SettingsDialog(FramelessDialog):
         license_button.clicked.connect(self._open_license_file)
         row.addWidget(license_button)
         row.addStretch(1)
+        version = QLabel(f"Merodita {__version__}  ·  Beaute")
+        version.setObjectName("DialogMuted")
+        row.addWidget(version)
         data_layout.addLayout(row)
         general_layout.addWidget(data_panel)
         general_layout.addStretch(1)
@@ -360,6 +375,8 @@ class SettingsDialog(FramelessDialog):
         self.lyrics_panel.lyrics_changed.connect(self._on_lyrics_changed)
         self.lyrics_page.setWidget(self.lyrics_panel)
         self.tabs.addTab(self.lyrics_page, "歌词")
+        self.appearance_page = AppearanceEditor(paths, motion_cover)
+        self.tabs.addTab(self.appearance_page, "壁纸与外观")
         self.motion_page = MotionSettingsPage(motion_preferences or MotionPreferences(), motion_cover)
         self.tabs.addTab(self.motion_page, "界面动效")
 
@@ -369,6 +386,12 @@ class SettingsDialog(FramelessDialog):
         self.shortcut_editor = ShortcutEditor(shortcuts, self.shortcut_page)
         shortcut_layout.addWidget(self.shortcut_editor)
         self.tabs.addTab(self.shortcut_page, "快捷键")
+        self.tabs.tabBar().hide()
+        for index in range(self.tabs.count()):
+            self.navigation.addItem(self.tabs.tabText(index))
+        self.navigation.currentRowChanged.connect(self.tabs.setCurrentIndex)
+        self.tabs.currentChanged.connect(self.navigation.setCurrentRow)
+        self.navigation.setCurrentRow(0)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.ok_button = buttons.button(QDialogButtonBox.Ok)

@@ -12,7 +12,7 @@ class MotionPreview(QWidget):
     def __init__(self, cover):
         super().__init__()
         self.setMinimumHeight(235)
-        self.setMaximumWidth(740)
+        self.setMaximumWidth(1100)
         self.cover = cover
         self.overlay = CoverMotionOverlay(self)
         self.endpoint = 0
@@ -102,7 +102,7 @@ class MotionSettingsPage(QWidget):
         layout.setSpacing(14)
         self.body = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.body.setSpacing(24)
-        layout.addLayout(self.body)
+        layout.addLayout(self.body, 1)
         controls = QVBoxLayout()
         controls.addLayout(form)
         controls.addStretch()
@@ -134,7 +134,7 @@ class MotionSettingsPage(QWidget):
         preview_layout.addWidget(self.preview)
         preview_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
         self.body.addLayout(preview_layout, 1)
-        layout.addStretch()
+        layout.setSpacing(18)
 
     def resizeEvent(self, event):
         direction = (QBoxLayout.Direction.LeftToRight if event.size().width() >= 740

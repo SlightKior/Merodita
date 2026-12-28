@@ -111,6 +111,7 @@ def test_lyrics_modes_compact_standard_and_immersive_transport_only(
             "上一首",
             "播放或暂停",
             "下一首",
+            "喜欢当前歌曲",
             "返回主界面",
         }
         assert win.immersive_page.view._presentation == "immersive"

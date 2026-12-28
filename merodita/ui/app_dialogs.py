@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .widgets import WindowControlButton, navigation_icon
+
 WM_NCHITTEST = 0x0084
 HTCLIENT = 1
 HTCAPTION = 2
@@ -63,7 +65,7 @@ class WindowBar(QWidget):
         layout.addLayout(text_box)
         layout.addStretch(1)
 
-        self.min_button = QPushButton("—")
+        self.min_button = WindowControlButton("min")
         self.min_button.setObjectName("WindowMinButton")
         self.min_button.setToolTip("最小化")
         self.min_button.setCursor(Qt.PointingHandCursor)
@@ -71,7 +73,7 @@ class WindowBar(QWidget):
         self.min_button.clicked.connect(dialog.showMinimized)
         layout.addWidget(self.min_button)
 
-        self.max_button = QPushButton("□")
+        self.max_button = WindowControlButton("max")
         self.max_button.setObjectName("WindowMaxButton")
         self.max_button.setToolTip("最大化")
         self.max_button.setCursor(Qt.PointingHandCursor)
@@ -79,7 +81,7 @@ class WindowBar(QWidget):
         self.max_button.clicked.connect(self._toggle_maximize)
         layout.addWidget(self.max_button)
 
-        self.close_button = QPushButton("✕")
+        self.close_button = WindowControlButton("close")
         self.close_button.setObjectName("WindowCloseButton")
         self.close_button.setToolTip("关闭")
         self.close_button.setCursor(Qt.PointingHandCursor)
@@ -96,10 +98,10 @@ class WindowBar(QWidget):
 
     def update_max_button(self) -> None:
         if self.dialog.isMaximized():
-            self.max_button.setText("❐")
+            self.max_button.set_kind("restore")
             self.max_button.setToolTip("还原")
         else:
-            self.max_button.setText("□")
+            self.max_button.set_kind("max")
             self.max_button.setToolTip("最大化")
 
     def embed_as_page(self, back_text: str = "返回主界面") -> None:
@@ -107,18 +109,15 @@ class WindowBar(QWidget):
 
         self.min_button.hide()
         self.max_button.hide()
-        self.close_button.setText(back_text)
-        self.close_button.setToolTip("返回主界面")
-        self.close_button.setAccessibleName(back_text)
+        self.close_button.hide()
+        self.close_button = QPushButton(back_text)
         self.close_button.setObjectName("GhostButton")
-        self.close_button.setMinimumWidth(0)
-        self.close_button.setMaximumWidth(16777215)
+        self.close_button.setIcon(navigation_icon("back"))
+        self.close_button.setCursor(Qt.PointingHandCursor)
+        self.close_button.setAccessibleName(back_text)
         self.close_button.setAutoDefault(False)
-        style = self.close_button.style()
-        if style is not None:
-            style.unpolish(self.close_button)
-            style.polish(self.close_button)
-        self.close_button.update()
+        self.close_button.clicked.connect(self.dialog.reject)
+        self.layout().addWidget(self.close_button)
 
 
 class FramelessDialog(QDialog):

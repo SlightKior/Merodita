@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMenu,
+    QToolButton,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -107,6 +108,10 @@ from .cover_motion import (
 )
 from .pick_dialogs import HeadphonePickerDialog, SongPickerDialog
 from .plugin_workspace import PluginWorkspace
+from .listening import ListeningIcon, ListeningProgress, ListeningQueue
+from .widgets import navigation_icon
+from .wallpaper import Wallpaper
+from .theme_pack import load_profiles, save_profiles
 from .motion_preferences import MotionPreferences
 from .settings_dialog import SettingsDialog
 from .shortcuts import (
@@ -243,8 +248,8 @@ class MainWindow(QMainWindow):
         self._prefetch_cache: OrderedDict[tuple, RenderResult] = OrderedDict()
         self._latest_render_key: tuple | None = None
         self._prefetch_tasks: list[tuple[object, RenderRequest]] = []
-        play_mode = str(self.settings.value("playback/mode", "list_loop") or "list_loop")
-        self._play_mode = play_mode if play_mode in {mode for mode, _ in PLAY_MODES} else "list_loop"
+        play_mode = str(self.settings.value("playback/mode", "loop_list") or "loop_list")
+        self._play_mode = play_mode if play_mode in {mode for mode, _ in PLAY_MODES} else "loop_list"
         self._shuffle_order: list[int] = []
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
@@ -282,6 +287,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._cover_motion = CoverMotionOverlay(self)
         self._apply_motion_preferences()
+        self._apply_appearance()
         self._shortcut_manager = ShortcutManager(self, self._run_shortcut)
         self._shortcut_bindings = load_shortcut_bindings(self.paths.settings_path)
         self._shortcut_manager.set_bindings(self._shortcut_bindings)
@@ -327,7 +333,9 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1320, 800)
         self.resize(1440, 900)
 
-        central = QWidget()
+        self.page_profiles = load_profiles(self.settings)
+        self.appearance = self.page_profiles.pop("default")
+        self.wallpaper = central = Wallpaper()
         central.setObjectName("PlayerSurface")
         self.setCentralWidget(central)
         outer = QVBoxLayout(central)
@@ -375,6 +383,16 @@ class MainWindow(QMainWindow):
         self.immersive_page.previous_requested.connect(self._previous_track)
         self.immersive_page.play_requested.connect(self._toggle_play)
         self.immersive_page.next_requested.connect(self._next_track)
+        page = self.immersive_page
+        page.favorite.toggled.connect(self._on_favorite_toggled)
+        page.progress.seek.connect(self._on_timeline_seek)
+        page.volume.setValue(self.volume_slider.value())
+        page.volume.valueChanged.connect(self.volume_slider.setValue)
+        page.mute.clicked.connect(self._toggle_mute)
+        page.queue.clicked.connect(self._listening_queue)
+        page.drawer.itemActivated.connect(self._activate_listening_track)
+        page.drawer.itemClicked.connect(self._activate_listening_track)
+        page.settings.clicked.connect(self._listening_settings)
         self.content_stack.addWidget(self.immersive_page)
         self.plugin_workspace = PluginWorkspace(self._audio_fx, self.paths.device_state_path)
         self.plugin_workspace.fx_apply_requested.connect(self._apply_plugin_fields)
@@ -391,11 +409,22 @@ class MainWindow(QMainWindow):
 
     def _sync_interface_style(self) -> None:
         modern = bool(COLORS.get("mist"))
+        for button, kind in ((self.library_mode_button, "library"), (self.queue_mode_button, "queue"),
+                             (self.folder_browser_button, "folder"), (self.playlist_browser_button, "albums"),
+                             (self.cover_button, "photo")):
+            button.setIcon(navigation_icon(kind))
+        for button, kind in ((self.top_library_button, "assets"), (self.top_plugins_button, "interval"),
+                             (self.top_settings_button, "settings"), (self.listening_library_button, "library"),
+                             (self.listen_button, "listen"), (self.top_add_button, "add")):
+            button.setIcon(navigation_icon(kind, selected="accent" if modern else "accent_text"))
+        for label, kind in self._section_icons:
+            label.setPixmap(navigation_icon(kind, normal="accent").pixmap(18, 18))
+        self.plugin_workspace.refresh_icons()
+        self._search_icon.setIcon(navigation_icon("search"))
         self._brand_layout.setDirection(QHBoxLayout.LeftToRight if modern else QHBoxLayout.TopToBottom)
         self._brand_layout.setSpacing(10 if modern else 0)
         self._brand_mark.setVisible(modern)
         self._brand_text.setText("Merodita" if modern else "MERODITA")
-        self.top_add_button.setText("＋ 添加歌曲" if modern else "添加歌曲")
         self.stage.layout().setContentsMargins(30 if modern else 38, 20, 30 if modern else 38, 14)
         self._stage_tiles_layout.setSpacing(20 if modern else 28)
         self._interval_title.setText("区间编辑" if modern else "时间段")
@@ -426,7 +455,7 @@ class MainWindow(QMainWindow):
         self.library_title_label = self._side_title("音乐库")
         header.addWidget(self.library_title_label)
         self.library_count_label = QLabel("")
-        self.library_count_label.setObjectName("SideMuted")
+        self.library_count_label.setObjectName("LibraryCount")
         header.addWidget(self.library_count_label)
         header.addStretch(1)
         self.new_playlist_button = QPushButton("新建")
@@ -492,6 +521,8 @@ class MainWindow(QMainWindow):
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("搜索歌曲、歌手、专辑")
         self.search_edit.setClearButtonEnabled(True)
+        self._search_icon = self.search_edit.addAction(navigation_icon("search"), QLineEdit.LeadingPosition)
+        self._search_icon.triggered.connect(lambda: self.search_edit.setFocus())
         self.search_edit.textChanged.connect(self._on_search_text_changed)
         layout.addWidget(self.search_edit)
 
@@ -610,7 +641,7 @@ class MainWindow(QMainWindow):
         layout.addSpacing(10)
         layout.addStretch(1)
 
-        self.top_add_button = QPushButton("＋ 添加歌曲")
+        self.top_add_button = QPushButton("添加歌曲")
         self.top_add_button.setObjectName("AccentButton")
         self.top_add_button.setCursor(Qt.PointingHandCursor)
         self.top_add_button.clicked.connect(self._add_tracks)
@@ -637,6 +668,21 @@ class MainWindow(QMainWindow):
         self.top_settings_button.clicked.connect(self._on_top_settings_clicked)
         layout.addWidget(self.top_settings_button)
 
+        self.listen_button = QPushButton("聆听")
+        self.listen_button.setObjectName("TopBarButton")
+        self.listen_button.setCheckable(True)
+        self.listen_button.setToolTip("切换聆听与专业布局")
+        self.listen_button.setCursor(Qt.PointingHandCursor)
+        self.listen_button.toggled.connect(self._set_listening)
+        self.listening_library_button = QPushButton("音乐库")
+        self.listening_library_button.setObjectName("TopBarButton")
+        self.listening_library_button.setCheckable(True)
+        self.listening_library_button.setCursor(Qt.PointingHandCursor)
+        self.listening_library_button.setToolTip("展开或收起音乐库与播放队列")
+        self.listening_library_button.toggled.connect(self._show_listening_library)
+        self.listening_library_button.hide()
+        layout.addWidget(self.listening_library_button)
+        layout.addWidget(self.listen_button)
         self.sidebar_toggle_button = QPushButton("收起右栏")
         self.sidebar_toggle_button.setObjectName("SidebarToggle")
         self.sidebar_toggle_button.setCursor(Qt.PointingHandCursor)
@@ -720,6 +766,11 @@ class MainWindow(QMainWindow):
         self.stage_stack.setObjectName("StageStack")
         self.stage_stack.addWidget(self._stage_tiles)
         self.stage_stack.addWidget(self.lyrics_view)
+        self.listening_view = LyricsView(presentation="listening")
+        self.listening_view.seek_requested.connect(self._on_lyrics_seek_requested)
+        self.listening_view.back_requested.connect(self.listen_button.toggle)
+        self.listening_view.artwork_clicked.connect(self.listening_library_button.toggle)
+        self.stage_stack.addWidget(self.listening_view)
         self.stage_stack.setCurrentWidget(self._stage_tiles)
         layout.addWidget(self.stage_stack, 1)
 
@@ -734,66 +785,80 @@ class MainWindow(QMainWindow):
         footer = QWidget()
         footer.setObjectName("Footer")
         layout = QVBoxLayout(footer)
-        layout.setContentsMargins(22, 10, 22, 10)
+        layout.setContentsMargins(18, 10, 18, 10)
         layout.setSpacing(6)
 
         self.timeline = WaveformTimeline()
         self.timeline.seek_requested.connect(self._on_timeline_seek)
         self.timeline.segment_clicked.connect(self._on_timeline_segment_clicked)
         layout.addWidget(self.timeline)
+        self.listening_progress = ListeningProgress()
+        self.listening_progress.seek.connect(self._on_timeline_seek)
+        self.listening_progress.hide()
+        layout.addWidget(self.listening_progress)
 
-        controls = QHBoxLayout()
+        controls = QGridLayout()
         controls.setContentsMargins(0, 0, 0, 0)
-        controls.setSpacing(10)
+        controls.setHorizontalSpacing(6)
+        controls.setVerticalSpacing(0)
         self._footer_controls = controls
 
         self.favorite_button = FavoriteHeartButton()
         self.favorite_button.setToolTip("喜欢或取消喜欢当前歌曲")
         self.favorite_button.toggled.connect(self._on_favorite_toggled)
-        controls.addWidget(self.favorite_button)
 
         self.prev_button = NetEaseTransportButton("prev")
         self.prev_button.clicked.connect(self._previous_track)
-        controls.addWidget(self.prev_button)
 
         self.play_button = NetEasePlayButton()
         self.play_button.clicked.connect(self._toggle_play)
-        controls.addWidget(self.play_button)
 
         self.next_button = NetEaseTransportButton("next")
         self.next_button.clicked.connect(self._next_track)
-        controls.addWidget(self.next_button)
+
+        self.mode_button = ListeningIcon(self._play_mode, "切换播放模式")
+        self.mode_button.clicked.connect(self._cycle_play_mode)
 
         self.time_label = QLabel("00:00 / 00:00")
         self.time_label.setObjectName("TimeLabel")
         self.time_label.setMinimumWidth(96)
-        controls.addWidget(self.time_label)
-        controls.addSpacing(4)
 
         self.status_label = ElidedLabel("就绪")
         self.status_label.setObjectName("StatusLabel")
-        self.status_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.status_label.setMaximumWidth(360)
-        controls.addWidget(self.status_label, 1)
+        self._status_warning = False
 
         self.ab_button = QPushButton("A/B 原声")
         self.ab_button.setObjectName("ABButton")
+        self.ab_button.setStyleSheet("padding: 6px 7px;")
         self.ab_button.setCheckable(True)
         self.ab_button.setCursor(Qt.PointingHandCursor)
         self.ab_button.setToolTip("临时切换未补偿原声，用于 A/B 对比")
         self.ab_button.toggled.connect(self._on_ab_toggled)
-        controls.addWidget(self.ab_button)
 
-        self.volume_label = QLabel("音量")
-        self.volume_label.setObjectName("VolumeLabel")
-        controls.addWidget(self.volume_label)
+        self.mute_button = ListeningIcon("volume", "静音或恢复音量")
+        self.mute_button.setCheckable(True)
+        self.mute_button.clicked.connect(self._toggle_mute)
         self.volume_slider = QSlider(Qt.Horizontal)
         self.volume_slider.setRange(0, 100)
         self.volume_slider.setValue(self._volume)
-        self.volume_slider.setFixedWidth(110)
+        self.volume_slider.setMinimumWidth(60)
+        self.volume_slider.setMaximumWidth(110)
+        self.volume_slider.setToolTip(f"音量 {self._volume}%")
         self.volume_slider.valueChanged.connect(self._on_volume_changed)
         self.volume_slider.setAccessibleName("音量")
-        controls.addWidget(self.volume_slider)
+        self._output_controls = QHBoxLayout()
+        self._output_controls.setSpacing(3)
+        self._output_controls.addStretch()
+        self._output_controls.addWidget(self.ab_button)
+        self._output_controls.addWidget(self.mute_button)
+        self._output_controls.addWidget(self.volume_slider, 1)
+        self.queue_button = ListeningIcon("queue", "播放列表")
+        self.queue_button.hide()
+        self._output_controls.addWidget(self.queue_button)
+        self.queue_panel = ListeningQueue(self, self.queue_button)
+        self.queue_panel.chosen.connect(self._play_now)
+        self.queue_button.clicked.connect(self._toggle_queue_panel)
+        controls.setColumnStretch(6, 1)
         layout.addLayout(controls)
         self._refresh_transport_icons()
         return footer
@@ -814,7 +879,39 @@ class MainWindow(QMainWindow):
         line.setFixedHeight(1)
         return line
 
+    def _sidebar_section(self, outer, header, key):
+        content = QWidget()
+        group = QVBoxLayout(content)
+        group.setContentsMargins(0, 0, 0, 0)
+        group.setSpacing(10)
+        toggle = QToolButton()
+        toggle.setAccessibleName("展开或收起" + header.itemAt(0).widget().text())
+        symbol = QLabel()
+        symbol.setFixedSize(20, 20)
+        symbol.setAlignment(Qt.AlignCenter)
+        self._section_icons.append((symbol, "listen" if key == "headphones" else key))
+        header.insertWidget(0, symbol)
+        toggle.setObjectName("SectionToggle")
+        toggle.setFixedSize(24, 24)
+        toggle.setCursor(Qt.PointingHandCursor)
+        toggle.setCheckable(True)
+        setting = "beaute/section_" + key
+
+        def display(expanded):
+            content.setVisible(expanded)
+            toggle.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow)
+
+        toggle.setChecked(self._setting_bool(setting, True))
+        display(toggle.isChecked())
+        toggle.toggled.connect(display)
+        toggle.clicked.connect(lambda checked: self.settings.setValue(setting, checked))
+        header.addWidget(toggle)
+        outer.addLayout(header)
+        outer.addWidget(content)
+        return group
+
     def _build_sidebar(self) -> QWidget:
+        self._section_icons = []
         sidebar = QWidget()
         sidebar.setObjectName("Sidebar")
         sidebar.setMinimumWidth(0)
@@ -841,7 +938,8 @@ class MainWindow(QMainWindow):
         headphone_header = QHBoxLayout()
         headphone_header.addWidget(self._side_title("耳机"))
         headphone_header.addStretch(1)
-        layout.addLayout(headphone_header)
+        sections = layout
+        layout = self._sidebar_section(sections, headphone_header, "headphones")
         headphone_grid = QGridLayout()
         headphone_grid.setHorizontalSpacing(10)
         headphone_grid.setVerticalSpacing(8)
@@ -872,8 +970,8 @@ class MainWindow(QMainWindow):
         self.view_curves_button.setObjectName("CurveLink")
         self.view_curves_button.setCursor(Qt.PointingHandCursor)
         self.view_curves_button.clicked.connect(self._view_curves)
-        headphone_header.addWidget(self.view_curves_button)
-        layout.addWidget(self._divider())
+        headphone_header.insertWidget(headphone_header.count() - 1, self.view_curves_button)
+        sections.addWidget(self._divider())
 
         interval_header = QHBoxLayout()
         self._interval_title = self._side_title("区间编辑")
@@ -885,7 +983,7 @@ class MainWindow(QMainWindow):
             button.setCursor(Qt.PointingHandCursor)
             button.clicked.connect(action)
             interval_header.addWidget(button)
-        layout.addLayout(interval_header)
+        layout = self._sidebar_section(sections, interval_header, "interval")
         range_grid = QGridLayout()
         self._range_grid = range_grid
         range_grid.setHorizontalSpacing(10)
@@ -974,9 +1072,11 @@ class MainWindow(QMainWindow):
         self.crossfade_spin.valueChanged.connect(self._on_crossfade_changed)
         fade_row.addWidget(self.crossfade_spin, 1)
         layout.addLayout(fade_row)
-        layout.addWidget(self._divider())
-
-        layout.addWidget(self._side_title("输出"))
+        sections.addWidget(self._divider())
+        output_header = QHBoxLayout()
+        output_header.addWidget(self._side_title("输出"))
+        output_header.addStretch()
+        layout = self._sidebar_section(sections, output_header, "output")
         output_row = QHBoxLayout()
         output_row.setSpacing(8)
         self.output_combo = QComboBox()
@@ -1001,6 +1101,7 @@ class MainWindow(QMainWindow):
             "按 ITU-R BS.1770 K 加权积分响度，把处理后的声音对齐到未处理原声"
         )
         layout.addWidget(self.loudness_label)
+        layout = sections
         layout.addWidget(self._divider())
 
         self.manual_eq_panel = ManualEqPanel(self._manual_eq, self)
@@ -1008,7 +1109,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.manual_eq_panel)
         layout.addWidget(self._divider())
 
-        layout.addWidget(self._side_title("素材"))
+        material_header = QHBoxLayout()
+        material_header.addWidget(self._side_title("素材"))
+        material_header.addStretch()
+        layout = self._sidebar_section(sections, material_header, "assets")
         material_grid = QGridLayout()
         material_grid.setHorizontalSpacing(8)
         material_grid.setVerticalSpacing(8)
@@ -1033,7 +1137,7 @@ class MainWindow(QMainWindow):
         material_grid.addWidget(self.photo_library_button, 1, 0)
         material_grid.addWidget(self.cover_library_button, 1, 1)
         layout.addLayout(material_grid)
-        layout.addStretch(1)
+        sections.addStretch(1)
         return sidebar
 
     # 初始数据
@@ -1047,6 +1151,7 @@ class MainWindow(QMainWindow):
 
         sidebar_visible = self._setting_bool("ui/sidebar_visible", True)
         self._set_sidebar_visible(sidebar_visible, animate=False, persist=False)
+        self.listen_button.setChecked(self._setting_bool("beaute/listening", False))
         self._refresh_devices(initial=True)
         self._rebuild_track_list()
         self._rebuild_headphone_combos()
@@ -1209,6 +1314,8 @@ class MainWindow(QMainWindow):
         self._regenerate_shuffle_order()
 
     def _save_queue_state(self) -> None:
+        if self.queue_panel.isVisible():
+            self.queue_panel.populate(self._queue_tracks(), self._current_track)
         self.settings.setValue("playback/queue", json.dumps(self._queue_ids))
         self.settings.sync()
 
@@ -1333,6 +1440,7 @@ class MainWindow(QMainWindow):
         self._play_mode = str(mode)
         self.settings.setValue("playback/mode", self._play_mode)
         self._regenerate_shuffle_order()
+        self._refresh_mode_button()
         labels = dict(PLAY_MODES)
         self._set_status(f"播放模式：{labels.get(self._play_mode, self._play_mode)}")
         self._schedule_prefetch()
@@ -1347,6 +1455,12 @@ class MainWindow(QMainWindow):
         self.favorite_button.setChecked(favorite)
         self.favorite_button.setAccessibleName("取消喜欢当前歌曲" if favorite else "喜欢当前歌曲")
         self.favorite_button.blockSignals(False)
+        button = self.immersive_page.favorite
+        button.blockSignals(True)
+        button.setEnabled(has_track)
+        button.setChecked(favorite)
+        button.setAccessibleName(self.favorite_button.accessibleName())
+        button.blockSignals(False)
         if hasattr(self, "cover_button"):
             self.cover_button.setEnabled(has_track)
 
@@ -1377,6 +1491,7 @@ class MainWindow(QMainWindow):
         if (self._current_track is not None and self._current_track.id == track_id
                 and self._motion_preferences.enabled and self._motion_preferences.favorite):
             self.favorite_button.animate_feedback(favorite)
+            self.immersive_page.favorite.animate_feedback(favorite)
         self._set_status("已喜欢" if favorite else "已取消喜欢")
 
     # 曲目列表
@@ -1563,6 +1678,11 @@ class MainWindow(QMainWindow):
         self.favorite_button.clear_feedback()
         if (self._current_track is not None and self._current_track.id != track.id
                 and self._motion_preferences.enabled and self._motion_preferences.track_fade):
+            if self.wallpaper.options.mode == "cover" or (
+                self.wallpaper.options.mode == "flow" and self.wallpaper.options.palette == "随乐"
+            ):
+                self.wallpaper.fade.capture(self.wallpaper.draw)
+                track_fades.append(self.wallpaper.fade)
             card = self.album_tile.card
             if card.isVisible():
                 card.track_fade.capture(card.paint_cover_fade_frame)
@@ -1587,6 +1707,8 @@ class MainWindow(QMainWindow):
         self._current_result = None
         self._finished_handled = False
         self._current_track = track
+        if self.queue_panel.isVisible():
+            self.queue_panel.populate(self._queue_tracks(), track)
         self._play_counted = False
         self._clear_timeline_history()
         self._playhead_ms = 0
@@ -1978,6 +2100,8 @@ class MainWindow(QMainWindow):
         dialog = self._embedded_pages.pop(page, None)
         if dialog is None:
             return
+        if page == "settings":
+            dialog.appearance_page.finish()
         dialog.blockSignals(True)
         self.content_stack.removeWidget(dialog)
         dialog.hide()
@@ -1998,6 +2122,9 @@ class MainWindow(QMainWindow):
     def _install_embedded_page(self, page: str, dialog: QDialog) -> None:
         self._discard_embedded_page(page)
         dialog.embed_as_page()
+        if page in self.page_profiles:
+            dialog.setProperty("customWallpaper", True)
+            dialog.setStyleSheet(dialog.styleSheet() + '\nQDialog[customWallpaper="true"] { background: transparent; }')
         self._embedded_pages[page] = dialog
         self.content_stack.addWidget(dialog)
 
@@ -2011,7 +2138,10 @@ class MainWindow(QMainWindow):
             self._discard_embedded_page(previous)
             if previous == "plugins":
                 self.plugin_workspace.device_page.stop_compare(emit=True)
+        self.queue_panel.hide()
+        self.queue_button.setVisible(page == "player" and self.listen_button.isChecked())
         self._current_page = page
+        self.wallpaper.suspended = page != "player" and page not in self.page_profiles
         self._plugin_mode = page == "plugins"
         for button, key in (
             (self.top_plugins_button, "plugins"),
@@ -2021,7 +2151,9 @@ class MainWindow(QMainWindow):
             button.blockSignals(True)
             button.setChecked(page == key)
             button.blockSignals(False)
-        for widget in (self.top_add_button, self.sidebar_toggle_button):
+        self.listening_library_button.setVisible(page == "player" and self.listen_button.isChecked())
+        self.sidebar_toggle_button.setVisible(page == 'player' and not self.listen_button.isChecked())
+        for widget in (self.top_add_button, self.listen_button):
             widget.setVisible(page == "player")
         target = {
             "player": self.player_page,
@@ -2037,6 +2169,7 @@ class MainWindow(QMainWindow):
             self.plugin_workspace.set_audio_fx(self._audio_fx)
             self._set_status("插件：Crossfeed、场景混响、器材模拟；环境声即将推出")
         self._sync_lyrics_presentation()
+        self.wallpaper.sync()
 
     def _set_plugin_mode(self, enabled: bool) -> None:
         if not hasattr(self, "content_stack") or not hasattr(self, "plugin_workspace"):
@@ -2286,7 +2419,7 @@ class MainWindow(QMainWindow):
         self.timeline.set_playhead(self._playhead_ms)
         self._update_time_ui()
         self._update_play_button()
-        if self._lyrics_visible:
+        if self._lyrics_visible or self.listen_button.isChecked():
             for view in self._lyrics_views():
                 view.set_position(self._playhead_ms)
 
@@ -2298,6 +2431,8 @@ class MainWindow(QMainWindow):
         return label if keys == "未设置" else f"{label}（{keys}）"
 
     def _refresh_shortcut_tooltips(self) -> None:
+        self._refresh_mode_button()
+        self.mute_button.setToolTip(self._shortcut_tooltip("静音或恢复音量", "mute"))
         self.prev_button.setToolTip(self._shortcut_tooltip("上一首", "previous_track"))
         self.play_button.setToolTip(self._shortcut_tooltip("播放或暂停", "play_pause"))
         self.next_button.setToolTip(self._shortcut_tooltip("下一首", "next_track"))
@@ -2387,7 +2522,7 @@ class MainWindow(QMainWindow):
             self.volume_slider.blockSignals(True)
             self.volume_slider.setValue(self._volume)
             self.volume_slider.blockSignals(False)
-            self.volume_label.setText("音量")
+            self._sync_listening_volume()
             self._set_status("已取消静音")
             return
         if self._volume > 0:
@@ -2397,7 +2532,7 @@ class MainWindow(QMainWindow):
         self.volume_slider.blockSignals(True)
         self.volume_slider.setValue(0)
         self.volume_slider.blockSignals(False)
-        self.volume_label.setText("已静音")
+        self._sync_listening_volume()
         self._set_status("已静音")
 
     def _toggle_ab(self) -> None:
@@ -2435,6 +2570,13 @@ class MainWindow(QMainWindow):
             self._set_status("请先选择歌曲")
             return
         self._on_track_double_clicked(item)
+
+    def _refresh_mode_button(self) -> None:
+        self.mode_button.kind = self._play_mode
+        title = f"{self.play_mode_combo.currentText()}，点击切换播放模式"
+        self.mode_button.setAccessibleName(title)
+        self.mode_button.setToolTip(self._shortcut_tooltip(title, "cycle_play_mode"))
+        self.mode_button.update()
 
     def _cycle_play_mode(self) -> None:
         modes = [mode for mode, _label in PLAY_MODES]
@@ -2484,6 +2626,7 @@ class MainWindow(QMainWindow):
 
     def _on_ab_toggled(self, checked: bool) -> None:
         self.player.set_original(checked)
+        self._update_time_ui()
         self._update_target_tile()
         self._update_stage_status()
 
@@ -2565,10 +2708,18 @@ class MainWindow(QMainWindow):
             return
         self._load_track(target.id, autoplay=True)
 
+    def _sync_listening_volume(self):
+        self.mute_button.setChecked(self._muted)
+        self.immersive_page.mute.setChecked(self._muted)
+        self.volume_slider.setToolTip(f"音量 {self.volume_slider.value()}%")
+        control = self.immersive_page.volume
+        control.blockSignals(True)
+        control.setValue(self.volume_slider.value())
+        control.blockSignals(False)
+
     def _on_volume_changed(self, value: int) -> None:
-        if self._muted:
-            self._muted = False
-            self.volume_label.setText("音量")
+        self._muted = False
+        self._sync_listening_volume()
         self._volume = int(value)
         self.player.set_volume(self._volume / 100.0)
         self.settings.setValue("audio/volume", self._volume)
@@ -2586,7 +2737,7 @@ class MainWindow(QMainWindow):
                 self._playhead_ms = position
                 self.timeline.set_playhead(position)
                 self._update_time_ui()
-            if self._lyrics_visible:
+            if self._lyrics_visible or self.listen_button.isChecked():
                 for view in self._lyrics_views():
                     view.set_position(position)
             if (
@@ -2808,12 +2959,16 @@ class MainWindow(QMainWindow):
             self._prefetch_cache.popitem(last=False)
 
     def _on_prefetched(self, key, result: RenderResult) -> None:
+        if not any(active == key for active, _ in self._prefetch_tasks):
+            return
+        self._prefetch_tasks = [task for task in self._prefetch_tasks if task[0] != key]
         self._remember_prefetch_result(key, result)
 
-    def _build_prefetch_request(self, track: Track) -> RenderRequest | None:
+    def _build_prefetch_request(self, track: Track) -> RenderRequest:
         scene = self.repository.get_scene(track.id)
         if scene is None:
-            return None
+            # Mirror ensure_scene without creating records for unplayed tracks.
+            scene = Scene(id=-1, track_id=track.id)
         segments = canonical_segments(scene.drafts(), track.duration_ms)
         if not segments:
             segments = [SegmentDraft(0, track.duration_ms, None)]
@@ -2863,14 +3018,16 @@ class MainWindow(QMainWindow):
         try:
             index = order.index(self._current_track.id)
         except ValueError:
-            return []
+            # A replaced queue may not include the still playing track.
+            return [track for tid in order[:self._prefetch_next]
+                    if (track := self._track_by_id(tid)) is not None]
         result: list[Track] = []
         max_count = max(self._prefetch_previous, self._prefetch_next)
         for distance in range(1, max_count + 1):
             if distance <= self._prefetch_next:
                 next_index = index + distance
                 if next_index >= len(order):
-                    if self._play_mode in {"list_loop", "shuffle"}:
+                    if self._play_mode in {"loop_list", "shuffle"}:
                         next_index %= len(order)
                     else:
                         next_index = -1
@@ -2900,7 +3057,8 @@ class MainWindow(QMainWindow):
         ):
             return
         if self._prefetch_previous <= 0 and self._prefetch_next <= 0:
-            self.prefetch_controller.start_batch([])
+            self._prefetch_tasks.clear()
+            self.prefetch_controller.cancel()
             return
         tasks: list[tuple[object, RenderRequest]] = []
         seen: set[int] = set()
@@ -2908,17 +3066,17 @@ class MainWindow(QMainWindow):
             if track.id == self._current_track.id or track.id in seen:
                 continue
             request = self._build_prefetch_request(track)
-            if request is None:
-                continue
             key = render_request_key(request)
+            if key in self._prefetch_cache:
+                self._prefetch_cache.move_to_end(key)
             if key == self._latest_render_key or key in self._prefetch_cache:
                 seen.add(track.id)
                 continue
             tasks.append((key, request))
             seen.add(track.id)
         task_keys = [key for key, _request in tasks]
-        active_keys = {key for key, _request in self._prefetch_tasks}
-        if set(task_keys).issubset(active_keys):
+        active_keys = [key for key, _request in self._prefetch_tasks]
+        if task_keys == active_keys:
             # This batch is already queued/in progress.  Calling start_batch
             # again would cancel it from the beginning after every completed
             # stage of the foreground render.
@@ -3075,24 +3233,37 @@ class MainWindow(QMainWindow):
     def _refresh_transport_icons(self) -> None:
         mist = bool(COLORS.get("mist"))
         controls = self._footer_controls
-        time_index = 0 if mist else 3
-        if controls.indexOf(self.time_label) != time_index:
-            controls.removeWidget(self.time_label)
-            controls.insertWidget(time_index, self.time_label)
-        controls.setStretchFactor(self.time_label, 1 if mist else 0)
-        self.time_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.time_label.setMaximumWidth(180 if mist else 16777215)
-        self.status_label.setAlignment((Qt.AlignCenter if mist else Qt.AlignRight) | Qt.AlignVCenter)
+        # Two equal wings keep play centered as time, status and volume change.
+        for button in (self.favorite_button, self.prev_button, self.play_button,
+                       self.next_button, self.mode_button, self.time_label, self.status_label):
+            controls.removeWidget(button)
+        controls.removeItem(self._output_controls)
+        controls.setColumnStretch(0, 1 if mist else 0)
+        controls.setColumnStretch(5, 0 if mist else 1)
+        if mist:
+            controls.addWidget(self.time_label, 0, 0)
+        first = 1 if mist else 0
+        controls.addWidget(self.favorite_button, 0, first, 2, 1)
+        controls.addWidget(self.prev_button, 0, first + 1, 2, 1)
+        controls.addWidget(self.play_button, 0, first + 2, 2, 1)
+        if not mist:
+            controls.addWidget(self.time_label, 0, 5)
+        controls.addWidget(self.next_button, 0, first + 3, 2, 1)
+        controls.addWidget(self.mode_button, 0, first + 4, 2, 1)
+        controls.addWidget(self.status_label, 1, 0 if mist else 5)
+        controls.addLayout(self._output_controls, 0, 6, 2, 1)
+        self._set_status(self.status_label.text(), warning=self._status_warning)
         self.timeline.setMinimumHeight(108 if mist else 122)
         self.timeline.update()
         self.prev_button.update()
         self.next_button.update()
-        if hasattr(self, "immersive_page"):
-            self.immersive_page.refresh_icons(self.player.playing)
         self._update_play_button()
 
     def _update_play_button(self) -> None:
         self.play_button.set_playing(self.player.playing)
+        if self.wallpaper.playing != self.player.playing:
+            self.wallpaper.playing = self.player.playing
+            self.wallpaper.sync()
         if hasattr(self, "immersive_page"):
             self.immersive_page.refresh_icons(self.player.playing)
 
@@ -3107,8 +3278,23 @@ class MainWindow(QMainWindow):
             f"{format_timecode(current, compact=True)} / {format_timecode(duration, compact=True)}"
         )
 
+        page = self.immersive_page
+        page.time.setText(self.time_label.text())
+        options = self.wallpaper.options
+        result = self._current_result
+        wave = result.waveform if result and options.waveform and not options.spectrum else None
+        for progress in (page.progress, self.listening_progress):
+            progress.sync(current, duration, wave)
+            if options.spectrum and progress.isVisible() and result:
+                samples = result.dry if self.player.original_mode else result.processed
+                progress.show_spectrum(samples, result.sample_rate, current)
+            else:
+                progress.clear_spectrum()
+
     def _set_status(self, message: str, *, warning: bool = False) -> None:
+        self._status_warning = warning
         self.status_label.setText(message)
+        self.status_label.setToolTip(message)
         self.status_label.setStyleSheet(
             f"color: {COLORS['warning']};"
             if warning
@@ -3189,6 +3375,8 @@ class MainWindow(QMainWindow):
             )
             self.album_tile.card.setToolTip("点击封面查看歌词，点“选歌”选择歌曲")
 
+        if self.wallpaper.options.mode == "cover" or (self.wallpaper.options.mode == "flow" and self.wallpaper.options.palette == "随乐"):
+            self.wallpaper.set_cover(self.album_tile.card.cover_pixmap())
         if source is not None:
             self.source_tile.set_content(
                 overline="源耳机",
@@ -3207,14 +3395,13 @@ class MainWindow(QMainWindow):
         else:
             self.source_tile.set_content(
                 overline="源耳机",
-                title="尚未选择源耳机",
-                subtitle="",
-                kind="headphone",
-                placeholder="尚未选择源耳机",
+                title="尚未选择",
+                subtitle="点击上方选择源耳机",
+                kind="empty_source",
                 image_path=None,
                 link_text="",
                 curve=None,
-                curve_placeholder="选择源耳机后显示频响",
+                curve_placeholder="暂无频响数据",
                 curve_color=COLORS["accent"],
             )
             self.source_tile.image_card.setToolTip("点击选择源耳机")
@@ -3332,11 +3519,54 @@ class MainWindow(QMainWindow):
         if track_id is not None:
             self._play_track_from_library(track_id)
 
+    def _page_appearance(self):
+        key = self._current_page
+        if key == "player":
+            if self.listen_button.isChecked():
+                key = "listening"
+            elif self._lyrics_visible:
+                key = self._lyrics_mode
+        return self.page_profiles.get(key, self.appearance)
+
+    def _sync_page_appearance(self):
+        if self.wallpaper.options == self._page_appearance():
+            return
+        fade = self.wallpaper.fade
+        animate = self._motion_preferences.enabled and self._current_page == "player" and self.isVisible()
+        if animate:
+            fade.capture(self.wallpaper.draw)
+            previous = fade.previous
+        self._apply_appearance()
+        if animate:
+            # Switching media releases the previous decoder and its fade cache.
+            fade.previous = previous
+            fade.begin()
+
+    def _apply_appearance(self):
+        options = self._page_appearance()
+        self.wallpaper.motion_enabled = self._motion_preferences.enabled
+        self.wallpaper.configure(options, self.album_tile.card.cover_pixmap())
+        self._update_time_ui()
+        self.immersive_page.auto_dim = options.auto_dim and self._motion_preferences.enabled
+        for view in self._lyrics_views():
+            view.apply_appearance(options)
+            view.motion_enabled = self._motion_preferences.enabled
+        from .theme import is_light_theme
+        rgb = "255,255,255" if is_light_theme() else "13,22,41"
+        alpha = round(options.panels * 2.55)
+        for panel in (self.library_sidebar, self.sidebar, self.footer):
+            panel.setStyleSheet(
+                f"QWidget#{panel.objectName()} {{background:rgba({rgb},{alpha});"
+                "border:1px solid rgba(255,255,255,38);border-radius:18px;}"
+                if COLORS.get("mist") else ""
+            )
+
     def _apply_motion_preferences(self) -> None:
         prefs = self._motion_preferences
         for button in (self.play_button, self.immersive_page.play_button):
             button.set_feedback_enabled(prefs.enabled and prefs.play)
         if not (prefs.enabled and prefs.track_fade):
+            self.wallpaper.fade.clear()
             self.album_tile.card.track_fade.clear()
             for view in self._lyrics_views():
                 view.background_fade.clear()
@@ -3448,6 +3678,8 @@ class MainWindow(QMainWindow):
         views: list[LyricsView] = []
         if hasattr(self, "lyrics_view"):
             views.append(self.lyrics_view)
+        if hasattr(self, "listening_view"):
+            views.append(self.listening_view)
         if hasattr(self, "lyrics_narrow"):
             views.append(self.lyrics_narrow.view)
         if hasattr(self, "immersive_page"):
@@ -3466,6 +3698,16 @@ class MainWindow(QMainWindow):
             # Settings, page switches and direct presentation syncs settle
             # immediately instead of leaving a stale temporary layer behind.
             self._cover_motion.cancel()
+        self._sync_page_appearance()
+        if self.listen_button.isChecked():
+            self._lyrics_immersive_active = False
+            self.topbar.show()
+            self.listening_view.set_position(self._playhead_ms)
+            self.stage_stack.setCurrentWidget(self.listening_view)
+            if self._current_page == "player":
+                self.content_stack.setCurrentWidget(self.player_page)
+                self._update_time_ui()
+            return
         active = bool(self._lyrics_visible and self._current_page == "player")
         mode = self._lyrics_mode
         immersive = bool(active and mode == "immersive")
@@ -3484,6 +3726,7 @@ class MainWindow(QMainWindow):
             self.album_stack.setCurrentWidget(self.album_tile)
             self.stage_stack.setCurrentWidget(self._stage_tiles)
             self.content_stack.setCurrentWidget(self.immersive_page)
+            self._update_time_ui()
             return
         if self.content_stack.currentWidget() is self.immersive_page:
             self.content_stack.setCurrentWidget(self.player_page)
@@ -3542,6 +3785,7 @@ class MainWindow(QMainWindow):
         self._save_queue_state()
         self._regenerate_shuffle_order()
         self._play_now(track_id)
+        self._schedule_prefetch()
 
     def _open_source_picker(self) -> None:
         dialog = HeadphonePickerDialog(
@@ -3810,6 +4054,8 @@ class MainWindow(QMainWindow):
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.WindowStateChange:
+            if hasattr(self, "wallpaper"):
+                self.wallpaper.sync()
             self._update_window_buttons()
             self._update_window_mask()
         super().changeEvent(event)
@@ -3858,6 +4104,50 @@ class MainWindow(QMainWindow):
             return 2
         return 1
 
+    def _activate_listening_track(self, item):
+        drawer = self.immersive_page.drawer
+        if drawer.isVisible() and item.data(TRACK_ID_ROLE) is not None:
+            drawer.hide()
+            self._play_now(item.data(TRACK_ID_ROLE))
+
+    def _listening_queue(self):
+        page = self.immersive_page
+        drawer = page.drawer
+        if drawer.isVisible():
+            drawer.hide()
+            page.view.setFocus()
+            return
+        drawer.clear()
+        for track in self._queue_tracks():
+            label = track.title + (f"   ·   {track.artist}" if track.artist else "")
+            item = QListWidgetItem(label, drawer)
+            item.setData(TRACK_ID_ROLE, track.id)
+            item.setToolTip(label)
+            if self._current_track and track.id == self._current_track.id:
+                drawer.setCurrentItem(item)
+        if not drawer.count():
+            drawer.addItem("暂无歌曲")
+        page.drawer_motion.stop()
+        drawer.move(page.width() - 386, 80)
+        drawer.show()
+        drawer.raise_()
+        drawer.setFocus()
+        if drawer.currentItem():
+            drawer.scrollToItem(drawer.currentItem())
+        if self._motion_preferences.enabled:
+            target = drawer.pos()
+            start = drawer.pos()
+            start.setX(page.width())
+            page.drawer_motion.setStartValue(start)
+            page.drawer_motion.setEndValue(target)
+            page.drawer_motion.setEasingCurve(QEasingCurve.OutCubic)
+            page.drawer_motion.start()
+
+    def _listening_settings(self):
+        self._open_settings()
+        dialog = self._embedded_pages["settings"]
+        dialog.tabs.setCurrentWidget(dialog.appearance_page)
+
     def _open_settings(self) -> None:
         self._hide_track_preview()
         family, size = load_ui_font(self.paths.settings_path)
@@ -3897,6 +4187,11 @@ class MainWindow(QMainWindow):
 
     def _apply_settings_dialog(self, dialog: SettingsDialog) -> None:
         self._cancel_cover_motion()
+        editor = dialog.appearance_page
+        editor.finish(apply=True)
+        save_profiles(self.settings, editor.profiles)
+        self.page_profiles = editor.profiles.copy()
+        self.appearance = self.page_profiles.pop("default")
         self._motion_preferences = dialog.motion_page.values()
         self._motion_preferences.save(self.settings)
         self._apply_motion_preferences()
@@ -3925,6 +4220,7 @@ class MainWindow(QMainWindow):
         self._ui_font_size = size
         self.topbar.setFixedHeight(self._topbar_height())
         self._sync_interface_style()
+        self._apply_appearance()
         self._refresh_transport_icons()
         self._update_stage()
         self._rebuild_track_list()
@@ -4273,6 +4569,9 @@ class MainWindow(QMainWindow):
         valid = {track.id for track in self._all_tracks}
         self._queue_ids = [track_id for track_id in self._queue_ids if track_id in valid]
         self._save_queue_state()
+        if self._play_mode == "shuffle" and any(tid not in valid for tid in self._shuffle_order):
+            self._regenerate_shuffle_order()
+            self._schedule_prefetch()
         self._load_playlists(initial=False)
         self._rebuild_track_list()
         self._rebuild_headphone_combos()
@@ -4438,7 +4737,47 @@ class MainWindow(QMainWindow):
 
     # 侧边栏
 
+    def _show_listening_library(self, visible: bool) -> None:
+        self.library_sidebar.setVisible(visible or not self.listen_button.isChecked())
+
+    def _toggle_queue_panel(self):
+        if self.queue_panel.isVisible():
+            self.queue_panel.hide()
+            return
+        self.queue_panel.open_queue(
+            self._queue_tracks(), self._current_track, self._motion_preferences.enabled
+        )
+
+    def _set_listening(self, active: bool) -> None:
+        self.queue_panel.hide()
+        self.queue_button.setVisible(active and self._current_page == "player")
+        self._cancel_cover_motion()
+        self.settings.setValue("beaute/listening", active)
+        self.listen_button.setText("返回专业布局" if active else "聆听")
+        self.listening_library_button.setVisible(active and self._current_page == "player")
+        self.listening_library_button.setChecked(False)
+        self.library_sidebar.setVisible(not active)
+        self.sidebar_toggle_button.setVisible(not active and self._current_page == "player")
+        if self._sidebar_animation is not None:
+            self._sidebar_animation.stop()
+            self._sidebar_animation = None
+        self.sidebar_holder.setMaximumWidth(SIDEBAR_WIDTH if self._sidebar_expanded else 0)
+        self.sidebar_holder.setVisible(not active and self._sidebar_expanded)
+        for widget in (self.source_tile, self.target_tile, self.timeline, self.stage_status):
+            widget.setVisible(not active)
+        self.listening_progress.setVisible(active)
+        self.stage.setProperty("listening", active)
+        self.stage.style().unpolish(self.stage)
+        self.stage.style().polish(self.stage)
+        self.stage.update()
+        self._sync_lyrics_presentation()
+        if active:
+            self.listening_view.setFocus()
+
     def _toggle_sidebar(self) -> None:
+        if self.listen_button.isChecked():
+            self.listen_button.setChecked(False)
+            return
         self._set_sidebar_visible(not self._sidebar_expanded, animate=True, persist=True)
 
     def _set_sidebar_visible(self, visible: bool, *, animate: bool, persist: bool) -> None:
@@ -4562,6 +4901,9 @@ class MainWindow(QMainWindow):
         if self._resources_closed:
             return
         self._resources_closed = True
+        if "settings" in self._embedded_pages:
+            self._embedded_pages["settings"].appearance_page.finish()
+        self.wallpaper.release()
         self._cancel_cover_motion()
         self._hide_track_preview()
         self.settings.setValue("ui/sidebar_visible", self._sidebar_expanded)

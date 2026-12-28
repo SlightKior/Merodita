@@ -30,7 +30,7 @@ from ..audio_fx import (
 )
 from .theme import style_combo_popup
 from .device_page import DeviceSimulationPage
-from .widgets import TriangleDoubleSpinBox
+from .widgets import TriangleDoubleSpinBox, navigation_icon
 
 
 def _repolish(widget: QWidget) -> None:
@@ -69,7 +69,8 @@ class PluginCard(QPushButton):
         layout.setContentsMargins(14, 11, 12, 11)
         layout.setSpacing(11)
 
-        glyph_label = QLabel(glyph)
+        self.icon_kind = glyph
+        glyph_label = QLabel()
         glyph_label.setObjectName("PluginGlyph")
         glyph_label.setAlignment(Qt.AlignCenter)
         glyph_label.setFixedWidth(38)
@@ -663,10 +664,10 @@ class PluginWorkspace(QWidget):
         rail_layout.addWidget(rail_title)
 
         definitions = (
-            ("⇄", "Crossfeed", "交叉馈送"),
-            ("≈", "场景混响", "空间与场景尾音"),
-            ("◈", "器材模拟", ""),
-            ("♫", "环境声", "环境底声与氛围"),
+            ("crossfeed", "Crossfeed", "交叉馈送"),
+            ("reverb", "场景混响", "空间与场景尾音"),
+            ("output", "器材模拟", ""),
+            ("ambient", "环境声", "环境底声与氛围"),
         )
         self._cards: list[PluginCard] = []
         self._group = QButtonGroup(self)
@@ -676,6 +677,7 @@ class PluginWorkspace(QWidget):
             self._group.addButton(card, index)
             rail_layout.addWidget(card)
             self._cards.append(card)
+        self.refresh_icons()
         rail_layout.addStretch(1)
         rail_note = QLabel("应用前不会改变正在播放的音频。\n器材模拟只提供风格化风味，不是实物复刻。")
         rail_note.setObjectName("PluginRailNote")
@@ -716,6 +718,11 @@ class PluginWorkspace(QWidget):
 
         self.set_audio_fx(fx)
         self.select_plugin(0)
+
+    def refresh_icons(self):
+        for card in self._cards:
+            icon = navigation_icon(card.icon_kind, normal="accent")
+            card.glyph_label.setPixmap(icon.pixmap(28, 28))
 
     def set_audio_fx(self, fx: AudioFxSettings) -> None:
         self.crossfeed_page.load_fx(fx)
