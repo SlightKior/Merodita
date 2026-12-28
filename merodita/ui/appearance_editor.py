@@ -13,7 +13,7 @@ from ..lyrics import ResolvedLyrics, parse_lyrics
 from .lyrics_view import LyricsView
 from .theme import style_combo_popup
 from .theme_pack import PAGES, load_profiles, read_pack, write_pack
-from .wallpaper import Appearance, Wallpaper, PALETTES, MODES, MEDIA
+from .wallpaper import Appearance, Wallpaper, PALETTES, MODES, MEDIA, ANIMATED
 
 
 class Preview(Wallpaper):
@@ -347,7 +347,7 @@ class AppearanceEditor(QWidget):
         for key in ("zoom", "fit", "blur"):
             self.form.setRowVisible(self.slider_rows.get(key, self.fields[key]), media)
         for key in ("fps", "speed", "pause"):
-            self.form.setRowVisible(self.slider_rows.get(key, self.fields[key]), opt.mode in ("movie", "video", "flow"))
+            self.form.setRowVisible(self.slider_rows.get(key, self.fields[key]), opt.mode in ANIMATED)
         self.form.setRowVisible(self.fields["palette"], opt.mode == "flow")
         show_progress = self.scope.currentData() in ("default", "listening", "immersive")
         self.form.setRowVisible(self.fields["waveform"], show_progress and not opt.spectrum)
@@ -356,6 +356,7 @@ class AppearanceEditor(QWidget):
         self.preview.lyrics.apply_appearance(replace(opt, size=preview_size))
         self.hint.setText(self.preview.error or
                           (f"{Path(opt.path).name}   ·   拖动构图，滚轮缩放" if media
+                           else "凭栏静听滔滔水 · 内置动态背景" if opt.mode == "river"
                            else "拖入本地图片或视频试用壁纸"))
 
     def browse_file(self):

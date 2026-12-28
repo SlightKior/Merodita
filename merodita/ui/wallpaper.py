@@ -3,13 +3,16 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import json
+import logging
 import math
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QImage, QImageReader, QLinearGradient, QMovie, QPainter, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
+from ..paths import package_asset
 from .micro_motion import PaintFade
 from .theme import COLORS, is_light_theme
 
@@ -25,8 +28,10 @@ PALETTES = {
     "随乐": ("#606da9", "#a77cab", "#409ea4"),
 }
 MODES = {"theme": "主题渐变", "cover": "封面柔映", "flow": "动态流体",
+         "river": "凭栏静听滔滔水",
          "image": "本地图片", "movie": "动态图片", "video": "循环视频"}
 MEDIA = ("image", "movie", "video")
+ANIMATED = ("flow", "movie", "video", "river")
 
 
 @dataclass(frozen=True)
@@ -115,6 +120,9 @@ class Wallpaper(QWidget):
         self.video_frame_pending = False
         self.error = ""
         self.phase = 0.0
+        self.river = None
+        self.river_seconds = 0.0
+        self.last_tick = 0.0
         self.playing = False
         self.motion_enabled = True
         self.colors = PALETTES["初见"]
@@ -131,12 +139,21 @@ class Wallpaper(QWidget):
         if cover is not None:
             self.cover = cover.toImage() if not cover.isNull() else QImage()
         self.colors = cover_colors(self.cover) if options.palette == "随乐" else PALETTES[options.palette]
-        reload_media = (old.mode, old.path) != (options.mode, options.path) or bool(self.error)
+        reload_media = old.mode != options.mode or (
+            options.mode in MEDIA and (old.path != options.path or bool(self.error))
+        )
         if reload_media:
             self.release()
             self.error = ""
             self.source = QImage()
-            if options.mode in MEDIA:
+            if options.mode == "river":
+                self.river_seconds = 0.0
+                try:
+                    from .river import RiverScene
+                    self.river = RiverScene()
+                except (ImportError, OSError, RuntimeError):
+                    self.river_fallback()
+            elif options.mode in MEDIA:
                 self.load_media()
         if options.mode == "image" and not self.source.isNull():
             if reload_media or (old.brightness, old.saturation) != (options.brightness, options.saturation):
@@ -218,7 +235,16 @@ class Wallpaper(QWidget):
         self.clock.stop()
         self.update()
 
+    def river_fallback(self):
+        logging.exception("无法渲染凭栏静听滔滔水")
+        self.release()
+        self.source = QImage(str(package_asset("river/photo.png")))
+        self.error = "动态背景不可用，已使用静态画面"
+
     def release(self):
+        if self.river:
+            self.river.close()
+            self.river = None
         self.video_frame_pending = False
         self.clock.stop()
         for decoder in (self.movie, self.video):
@@ -250,7 +276,9 @@ class Wallpaper(QWidget):
                         decoder.setPaused(True)
                     else:
                         decoder.pause()
-        if active and self.options.mode in ("flow", "movie", "video"):
+        if active and self.options.mode in ANIMATED:
+            if not self.clock.isActive():
+                self.last_tick = time.monotonic()
             self.clock.start(round(1000 / self.options.fps))
         else:
             self.clock.stop()
@@ -272,7 +300,11 @@ class Wallpaper(QWidget):
         if self.window().isMinimized():
             self.sync()
             return
-        if self.video:
+        if self.river:
+            now = time.monotonic()
+            self.river_seconds += min(0.12, now - self.last_tick) * self.options.speed / 100
+            self.last_tick = now
+        elif self.video:
             frame = self.sink.videoFrame()
             if not frame.isValid():
                 return
@@ -299,7 +331,14 @@ class Wallpaper(QWidget):
         size = self.size() * self.devicePixelRatioF()
         if max(size.width(), size.height()) > limit:
             size.scale(limit, limit, Qt.KeepAspectRatio)
-        self.frame = QImage(size.expandedTo(QSize(2, 2)), QImage.Format_RGB32)
+        size = size.expandedTo(QSize(2, 2))
+        if self.river:
+            try:
+                image = self.river.render(size, self.river_seconds)
+            except RuntimeError:
+                self.river_fallback()
+                image = self.source
+        self.frame = QImage(size, QImage.Format_RGB32)
         painter = QPainter(self.frame)
         rect = QRectF(self.frame.rect())
         w, h = rect.width(), rect.height()
@@ -335,7 +374,7 @@ class Wallpaper(QWidget):
                            for x in range(1, 8) for y in range(1, 5)]
                 risk = 1 - min(samples) if light else max(samples)
                 minimum = max(0.0, 1 - (0.40 if light else 0.34) / max(0.01, risk))
-            if opt.contrast and opt.mode in ("video", "movie", "flow") and self.protection > 0:
+            if opt.contrast and opt.mode in ANIMATED and self.protection > 0:
                 minimum = self.protection * 0.9 + minimum * 0.1
             self.protection = minimum
             tint = QColor("#f7f9ff" if is_light_theme() else "#091224")

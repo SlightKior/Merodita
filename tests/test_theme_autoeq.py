@@ -105,7 +105,11 @@ def test_all_colors_support_both_layouts() -> None:
         assert "@" not in modern + classic
         assert _theme_palette(name)["mist"] == name
         assert not _theme_palette(name, "classic").get("mist")
-    assert build_style_sheet(DEFAULT_FONT_FAMILY, 13, "blue", "classic") == STYLE_SHEET
+        if name not in {"mist_blue", "mist_rose"}:
+            palette = _theme_palette(name, "classic")
+            fields = classic.rsplit("QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit {", 1)[1]
+            assert f"background: {palette['topbar']}; color: {palette['text']};" in fields.split("}", 1)[0]
+    assert build_style_sheet(DEFAULT_FONT_FAMILY, 13, "blue", "classic").startswith(STYLE_SHEET)
 
 
 def test_mist_text_contrast() -> None:

@@ -249,7 +249,8 @@ class LibraryDialog(FramelessDialog):
 
         splitter = QSplitter(Qt.Horizontal)
         self.curve_list = QListWidget()
-        self.curve_list.setObjectName("LibraryList")
+        self.curve_list.setObjectName("CurveList")
+        self.curve_list.setSpacing(2)
         self.curve_list.setMinimumWidth(290)
         self.curve_list.setUniformItemSizes(True)
         self.curve_list.setWordWrap(False)
@@ -352,7 +353,7 @@ class LibraryDialog(FramelessDialog):
         self.curve_list.blockSignals(True)
         self.curve_list.clear()
         selected_row = 0
-        row_height = QFontMetrics(self.curve_list.font()).height() * 2 + 18
+        row_height = QFontMetrics(self.curve_list.font()).height() * 2 + 22
         for index, headphone in enumerate(self._curve_headphones):
             summary = curve_summary_from_fields(headphone)
             photo_state = "已有照片" if headphone.photo is not None else "缺少照片"

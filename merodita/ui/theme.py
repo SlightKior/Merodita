@@ -261,7 +261,7 @@ def is_light_theme() -> bool:
     return QColor(COLORS["topbar"]).lightnessF() > 0.5
 
 def combo_popup_style() -> str:
-    dark = bool(COLORS.get("mist")) and not is_light_theme()
+    dark = not is_light_theme()
     surface = COLORS["panel"] if dark else COLORS["paper_light"]
     text = COLORS["text"] if dark else COLORS["text_dark"]
     hover = COLORS["sidebar_alt"] if dark else COLORS["light_accent"]
@@ -362,7 +362,7 @@ QMenu::item { padding: 7px 22px; border-radius: 7px; }
 QMenu::item:selected { background: @glow; color: @ink; }
 QTabWidget#SettingsTabs::pane { background: transparent; border: none; }
 QListWidget#SettingsNavigation { background: transparent; border: none; outline: none; }
-QListWidget#SettingsNavigation::item { padding: 11px 14px; border-radius: 10px; }
+QListWidget#SettingsNavigation::item { padding: 0 14px; border-radius: 10px; }
 QListWidget#SettingsNavigation::item:hover { background: @base; }
 QListWidget#SettingsNavigation::item:selected { background: @glow; color: @accent; }
 QWidget#Sidebar QFrame#SideDivider { max-height: 1px; background: rgba(130,146,170,42); }
@@ -402,7 +402,7 @@ QWidget#TopBar QPushButton#AccentButton, QWidget#Sidebar QPushButton#CurveLink {
     background: transparent; border: none; color: @ink; font-weight: 600;
 }
 QWidget#TopBar QPushButton#TopBarButton:checked {
-    color: @accent; font-weight: 700; border-bottom: 2px solid @accent;
+    background: @glow; color: @accent; font-weight: 600; border: none; border-radius: 11px;
 }
 QWidget#Sidebar QPushButton#CurveLink, QWidget#TopBar QPushButton#TopBarButton:hover,
 QWidget#TopBar QPushButton#AccentButton:hover, QWidget#TopBar QPushButton#SidebarToggle:hover { color: @accent; }
@@ -532,6 +532,16 @@ QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: @muted;
 """
 
 
+_CLASSIC_DARK = """
+QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit {
+    background: @base; color: @ink; border-color: @glow; selection-color: @base;
+}
+QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: @accent; }
+QMenu, QMenu::item, QComboBox QAbstractItemView { background: @base; color: @ink; }
+QMenu::item:selected { background: @accent; color: @base; }
+"""
+
+
 def build_style_sheet(
     font_family: str, font_size: int, theme: str = DEFAULT_THEME, style: str = DEFAULT_STYLE
 ) -> str:
@@ -540,14 +550,19 @@ def build_style_sheet(
     scale = size / DEFAULT_FONT_SIZE
     palette = _theme_palette(theme, style)
     stylesheet = STYLE_SHEET
-    for old, role in _STYLE_TOKENS.items():
-        stylesheet = stylesheet.replace(old, palette[role])
+    stylesheet = re.sub(
+        r"#[0-9A-F]{6}\b",
+        lambda m: palette[_STYLE_TOKENS[m[0]]] if m[0] in _STYLE_TOKENS else m[0],
+        stylesheet,
+    )
     light = QColor(palette["topbar"]).lightnessF() > 0.5
     extra = ""
     if palette.get("mist"):
         extra = _MIST_COMMON + (_MIST_LIGHT if light else _MIST_DARK)
     elif light:
         extra = _CLASSIC_LIGHT
+    else:
+        extra = _CLASSIC_DARK
     if extra:
         for token, role in (("accent", "accent"), ("ink", "text"), ("glow", "sidebar_alt"),
                             ("shade", "border_light"), ("base", "topbar"), ("muted", "text_muted")):
@@ -600,7 +615,7 @@ def style_combo_popup(combo) -> None:
                 (view.viewport(), COLORS["paper_light"]),
             ]
         )
-    dark = bool(COLORS.get("mist")) and not is_light_theme()
+    dark = not is_light_theme()
     for target, background in targets:
         if dark:
             background = COLORS["panel"]
@@ -616,8 +631,7 @@ def style_combo_popup(combo) -> None:
         ):
             palette.setColor(role, QColor(COLORS["text" if dark else "text_dark"]))
         palette.setColor(QPalette.Highlight, QColor(COLORS["accent"]))
-        if COLORS.get("mist") or is_light_theme():
-            palette.setColor(QPalette.HighlightedText, QColor(COLORS["accent_text"]))
+        palette.setColor(QPalette.HighlightedText, QColor(COLORS["accent_text"]))
         target.setPalette(palette)
 
 
@@ -862,7 +876,8 @@ QPushButton#TopBarButton:hover {
 QPushButton#TopBarButton:checked {
     background: #7C9CC0;
     color: #0F2236;
-    border-color: #7C9CC0;
+    border: none;
+    border-radius: 11px;
 }
 
 QPushButton#SidebarToggle {
@@ -1028,6 +1043,8 @@ QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
     border: none;
     background: #C6D7E8;
 }
+QSplitter::handle { background: #2D5A7C; }
+QSplitter::handle:hover { background: #7C9CC0; }
 QSlider::groove:horizontal {
     height: 4px;
     background: #2D5A7C;
@@ -1114,7 +1131,7 @@ QTabBar::tab:selected {
 QTabBar::tab:hover {
     color: #DCE8F5;
 }
-QListWidget#LibraryList, QListWidget#LibraryGrid {
+QListWidget#LibraryList, QListWidget#LibraryGrid, QListWidget#CurveList, QListWidget#SettingsNavigation {
     background: transparent;
     border: none;
     color: #F4F8FC;
@@ -1125,7 +1142,14 @@ QListWidget#LibraryList::item {
     border-radius: 8px;
     margin: 2px 0px;
 }
-QListWidget#LibraryList::item:selected {
+QListWidget#CurveList::item, QListWidget#SettingsNavigation::item {
+    padding: 0;
+    margin: 0;
+    border: none;
+    border-radius: 8px;
+}
+QListWidget#SettingsNavigation::item { padding: 0 12px; }
+QListWidget#LibraryList::item:selected, QListWidget#CurveList::item:selected, QListWidget#SettingsNavigation::item:selected {
     background: #2D5A7C;
 }
 QListWidget#LibraryGrid::item {

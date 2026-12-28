@@ -383,6 +383,8 @@ def test_listening_queue_toggle_and_select(tmp_path, monkeypatch):
         win.listen_button.click()
         _pump(app, 250)
         assert win.queue_button.isVisible()
+        assert 0 < win.queue_button.x() - win.mode_button.geometry().right() <= 12
+        assert abs(win.play_button.geometry().center().x() - win.footer.rect().center().x()) <= 1
         win.queue_button.click()
         panel = win.queue_panel
         _pump(app, 220)

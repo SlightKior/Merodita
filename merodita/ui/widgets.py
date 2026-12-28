@@ -1295,7 +1295,7 @@ class ImageCard(QWidget):
             painter.drawRoundedRect(shadow_rect, 27, 27)
 
         painter.setPen(QPen(QColor(10, 30, 50, 28), 1))
-        painter.setBrush(QColor(COLORS["card"]))
+        painter.setBrush(QColor(COLORS["card" if is_light_theme() else "panel"]))
         painter.drawRoundedRect(card, 24, 24)
 
         content = card.adjusted(18, 18, -18, -18)
@@ -1322,10 +1322,8 @@ class ImageCard(QWidget):
                 shadow = card.adjusted(-spread / 2, 7 - spread, spread / 2, 7 + spread)
                 painter.drawRoundedRect(shadow, 18 + spread, 18 + spread)
 
-        # 保留白底照片与透明耳机素材的原始颜色，不执行抠图或染色。
-        surface = QColor(255, 255, 255, 164) if is_light_theme() else QColor(14, 22, 38, 138)
-        if has_photo and not cover:
-            surface = QColor("white")
+        surface = QColor(COLORS["panel"])
+        surface.setAlpha(164 if is_light_theme() else 176)
         painter.setBrush(surface)
         painter.setPen(QPen(QColor(255, 255, 255, 96 if is_light_theme() else 32), 1))
         painter.drawRoundedRect(card, 18, 18)
@@ -1459,7 +1457,7 @@ class ImageCard(QWidget):
     def _paint_headphone_name(self, painter: QPainter, content: QRectF) -> None:
         if not self._placeholder:
             return
-        color = COLORS["text"] if COLORS.get("mist") else COLORS["text_dark"]
+        color = COLORS["text"]
         painter.setPen(QColor(color))
         painter.setFont(ui_font(15.0, bold=True))
         painter.drawText(
@@ -1473,12 +1471,12 @@ class ImageCard(QWidget):
         radius = max(24.0, min(content.width(), content.height()) * 0.16)
         painter.setPen(Qt.NoPen)
         background = QColor(COLORS["light_accent"])
-        if COLORS.get("mist") and not is_light_theme():
+        if not is_light_theme():
             background.setAlpha(32)
         painter.setBrush(background)
         painter.drawEllipse(center, radius, radius)
         if self._kind == "empty_source":
-            color = QColor(COLORS["accent"] if COLORS.get("mist") else COLORS["border_light"])
+            color = QColor(COLORS["accent"])
             painter.setBrush(Qt.NoBrush)
             painter.setPen(QPen(color, 2.5, Qt.SolidLine, Qt.RoundCap))
             painter.drawArc(QRectF(center.x() - 13, center.y() - 13, 26, 26), 0, 180 * 16)
@@ -1496,7 +1494,7 @@ class ImageCard(QWidget):
         speaker.lineTo(center.x() - 3, center.y() + 6)
         speaker.lineTo(center.x() - 12, center.y() + 6)
         speaker.closeSubpath()
-        speaker_color = QColor(COLORS["wave" if COLORS.get("mist") else "border_light"])
+        speaker_color = QColor(COLORS["wave"])
         painter.setBrush(speaker_color)
         painter.setPen(Qt.NoPen)
         painter.drawPath(speaker)
@@ -2135,7 +2133,9 @@ class ResponseCurveCard(QWidget):
     def _mist_header(self, painter: QPainter, rect: QRectF, color: QColor) -> QRectF:
         light = is_light_theme()
         painter.setPen(QPen(QColor(255, 255, 255, 94 if light else 28), 1))
-        painter.setBrush(QColor(255, 255, 255, 132) if light else QColor(14, 22, 38, 132))
+        surface = QColor(COLORS["panel"])
+        surface.setAlpha(144)
+        painter.setBrush(surface)
         painter.drawRoundedRect(rect, 16, 16)
         painter.setPen(Qt.NoPen)
         painter.setBrush(color)

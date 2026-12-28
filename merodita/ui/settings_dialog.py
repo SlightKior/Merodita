@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -389,6 +389,8 @@ class SettingsDialog(FramelessDialog):
         self.tabs.tabBar().hide()
         for index in range(self.tabs.count()):
             self.navigation.addItem(self.tabs.tabText(index))
+            height = self.navigation.fontMetrics().height() + 18
+            self.navigation.item(index).setSizeHint(QSize(0, height))
         self.navigation.currentRowChanged.connect(self.tabs.setCurrentIndex)
         self.tabs.currentChanged.connect(self.navigation.setCurrentRow)
         self.navigation.setCurrentRow(0)

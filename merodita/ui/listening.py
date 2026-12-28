@@ -5,7 +5,7 @@ import numpy as np
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHeaderView, QLabel, QSlider, QToolButton, QToolTip,
+    QApplication, QFrame, QHeaderView, QHBoxLayout, QLabel, QPushButton, QSlider, QToolButton, QToolTip,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
@@ -233,7 +233,12 @@ class ListeningQueue(QFrame):
         layout.setContentsMargins(14, 18, 14, 12)
         layout.setSpacing(12)
         self.heading = QLabel()
-        layout.addWidget(self.heading)
+        header_row = QHBoxLayout()
+        header_row.addWidget(self.heading, 1)
+        self.reshuffle = QPushButton("重新随机")
+        self.reshuffle.setCursor(Qt.PointingHandCursor)
+        header_row.addWidget(self.reshuffle)
+        layout.addLayout(header_row)
         self.rows = QTreeWidget()
         self.rows.setAccessibleName("播放列表")
         self.rows.setColumnCount(4)
@@ -259,14 +264,15 @@ class ListeningQueue(QFrame):
     def activate(self, item, column):
         if self.isVisible():
             self.hide()
-            self.chosen.emit(item.data(0, Qt.UserRole))
+            self.chosen.emit(self.rows.indexOfTopLevelItem(item))
 
     def populate(self, tracks, current):
         self.heading.setText(f"  播放列表   ·   {len(tracks)} 首" if tracks else "  播放列表为空")
+        self.reshuffle.setEnabled(len(tracks) > 1)
         self.rows.clear()
         selected = None
         for index, track in enumerate(tracks, 1):
-            active = selected is None and current and track.id == current.id
+            active = index - 1 == current
             seconds = track.duration_ms // 1000
             row = QTreeWidgetItem(self.rows, [
                 "▶" if active else str(index), track.title, track.artist,
@@ -294,7 +300,7 @@ class ListeningQueue(QFrame):
             #ListeningQueue QTreeWidget::item:selected {{ background: {COLORS['accent']}; color: {COLORS['accent_text']}; }}
         """)
         point = self.anchor.mapTo(self.parentWidget(), QPoint(self.anchor.width(), -14))
-        self.resize(min(460, point.x() - 12), min(point.y() - 20, 88 + 44 * min(10, max(1, len(tracks)))))
+        self.resize(min(460, point.x() - 12), min(point.y() - 20, 102 + 44 * min(10, max(1, len(tracks)))))
         end = point - QPoint(self.width(), self.height())
         self.move(end)
         self.show()
