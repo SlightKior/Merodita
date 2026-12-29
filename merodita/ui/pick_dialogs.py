@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
+    QListView,
     QPushButton,
     QSplitter,
     QVBoxLayout,
@@ -22,15 +21,102 @@ from ..models import Headphone, Track
 from ..timeline import format_timecode
 from .app_dialogs import FramelessDialog, WindowBar
 from .theme import COLORS
-from .widgets import ChartCurve, CurveChart, make_image_qicon
+from .track_thumbnails import TrackThumbnails
+from .widgets import ChartCurve, CurveChart
 
 NONE_ID = -1
 
 
-def _icon_for(path: str | None) -> QIcon:
-    if not path:
-        return QIcon()
-    return make_image_qicon(path, 42, checker=False)
+class _PickerRows(QAbstractListModel):
+    def __init__(
+        self,
+        view: QListView,
+        empty_label: str,
+        *,
+        none_label: str | None = None,
+        photos: bool = False,
+    ) -> None:
+        super().__init__(view)
+        self._rows: list[Track] | list[Headphone] = []
+        self._empty_label = empty_label
+        self._none_label = none_label
+        self._thumbnails = TrackThumbnails(self) if photos else None
+        if self._thumbnails is not None:
+            self._thumbnails.changed.connect(view.viewport().update)
+
+    def set_rows(self, rows: list[Track] | list[Headphone]) -> None:
+        self.beginResetModel()
+        self._rows = rows
+        self.endResetModel()
+
+    def rowCount(self, parent=QModelIndex()) -> int:
+        if parent.isValid():
+            return 0
+        return max(1, len(self._rows) + int(self._none_label is not None))
+
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
+        if not self._rows and self._none_label is None:
+            return Qt.ItemFlag.NoItemFlags
+        return super().flags(index)
+
+    def index_for_id(self, item_id: int) -> QModelIndex:
+        if self._none_label is not None and item_id == NONE_ID:
+            return self.index(0)
+        offset = int(self._none_label is not None)
+        for row, item in enumerate(self._rows, start=offset):
+            if item.id == item_id:
+                return self.index(row)
+        return QModelIndex()
+
+    def data(self, index: QModelIndex, role=Qt.DisplayRole):
+        if not index.isValid():
+            return None
+        row = index.row()
+        if self._none_label is not None:
+            if row == 0:
+                if role == Qt.DisplayRole:
+                    return self._none_label
+                return NONE_ID if role == Qt.UserRole else None
+            row -= 1
+        if not self._rows:
+            return self._empty_label if role == Qt.DisplayRole else None
+
+        item = self._rows[row]
+        if role == Qt.UserRole:
+            return item.id
+        if isinstance(item, Track):
+            if role == Qt.DisplayRole:
+                favorite = " ★" if item.favorite else ""
+                return (
+                    f"{item.title}{favorite}\n{item.artist or '未知艺人'}    "
+                    f"{format_timecode(item.duration_ms, compact=True)}"
+                )
+            if role == Qt.ToolTipRole:
+                return f"{item.title}\n{item.artist}\n{item.album}"
+        else:
+            if role == Qt.DisplayRole:
+                return f"{item.name}\n{item.measurement_source or '测量来源未填写'}"
+            if role == Qt.ToolTipRole:
+                return item.name
+            if role == Qt.DecorationRole and self._thumbnails is not None and item.photo is not None:
+                image = self._thumbnails.get(item.photo.path)
+                if image is not None:
+                    return QIcon(QPixmap.fromImage(image))
+        return None
+
+
+def _picker_list(spacing: int) -> QListView:
+    view = QListView()
+    view.setObjectName("LibraryList")
+    view.setSpacing(spacing)
+    view.setUniformItemSizes(True)
+    view.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
+    return view
+
+
+def _selected_id(view: QListView) -> int | None:
+    indexes = view.selectedIndexes()
+    return indexes[0].data(Qt.UserRole) if indexes else None
 
 
 class SongPickerDialog(FramelessDialog):
@@ -65,12 +151,11 @@ class SongPickerDialog(FramelessDialog):
         self.search_edit.textChanged.connect(self._schedule_filter)
         root.addWidget(self.search_edit)
 
-        self.list = QListWidget()
-        self.list.setObjectName("LibraryList")
-        self.list.setSpacing(3)
-        self.list.setUniformItemSizes(True)
-        self.list.itemSelectionChanged.connect(self._selection_changed)
-        self.list.itemDoubleClicked.connect(lambda _: self._accept_if_selected())
+        self.list = _picker_list(3)
+        self._model = _PickerRows(self.list, "没有匹配的歌曲")
+        self.list.setModel(self._model)
+        self.list.selectionModel().selectionChanged.connect(self._selection_changed)
+        self.list.doubleClicked.connect(self._accept_if_selected)
         root.addWidget(self.list, 1)
 
         buttons = QHBoxLayout()
@@ -88,46 +173,25 @@ class SongPickerDialog(FramelessDialog):
 
         self._filter()
         if current_track_id is not None:
-            for row in range(self.list.count()):
-                if self.list.item(row).data(Qt.UserRole) == current_track_id:
-                    self.list.setCurrentRow(row)
-                    break
+            self.list.setCurrentIndex(self._model.index_for_id(current_track_id))
 
     def _schedule_filter(self, *_args) -> None:
         self._filter_timer.start()
 
-    def _filter(self, *_args) -> None:
-        query = self.search_edit.text().strip().lower()
-        tokens = [token for token in query.split() if token]
-        self._selected_id = None
-        self.list.blockSignals(True)
-        self.list.clear()
-        count = 0
-        for track in self._tracks:
-            haystack = f"{track.title} {track.artist} {track.album}".lower()
-            if tokens and not all(token in haystack for token in tokens):
-                continue
-            favorite = " ★" if track.favorite else ""
-            item = QListWidgetItem(
-                f"{track.title}{favorite}\n{track.artist or '未知艺人'}    "
-                f"{format_timecode(track.duration_ms, compact=True)}"
-            )
-            item.setData(Qt.UserRole, track.id)
-            item.setToolTip(f"{track.title}\n{track.artist}\n{track.album}")
-            self.list.addItem(item)
-            count += 1
-        if count == 0:
-            item = QListWidgetItem("没有匹配的歌曲")
-            item.setFlags(Qt.NoItemFlags)
-            self.list.addItem(item)
-        self.list.blockSignals(False)
-        self.select_button.setEnabled(False)
+    def _filter(self) -> None:
+        tokens = self.search_edit.text().lower().split()
+        rows = self._tracks
+        if tokens:
+            rows = []
+            for track in self._tracks:
+                haystack = f"{track.title} {track.artist} {track.album}".lower()
+                if all(token in haystack for token in tokens):
+                    rows.append(track)
+        self._model.set_rows(rows)
+        self._selection_changed()
 
     def _selection_changed(self) -> None:
-        item = self.list.currentItem()
-        self._selected_id = (
-            int(item.data(Qt.UserRole)) if item is not None and item.data(Qt.UserRole) is not None else None
-        )
+        self._selected_id = _selected_id(self.list)
         self.select_button.setEnabled(self._selected_id is not None)
 
     def _accept_if_selected(self) -> None:
@@ -156,8 +220,8 @@ class HeadphonePickerDialog(FramelessDialog):
         self.setModal(True)
         self._headphones = headphones
         self._allow_none = allow_none
-        self._none_label = none_label
         self._by_id = {headphone.id: headphone for headphone in headphones}
+        self._none_label = none_label
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 18, 24, 20)
@@ -173,12 +237,19 @@ class HeadphonePickerDialog(FramelessDialog):
         root.addWidget(self.search_edit)
 
         splitter = QSplitter(Qt.Horizontal)
-        self.list = QListWidget()
-        self.list.setObjectName("LibraryList")
-        self.list.setSpacing(4)
+        self.list = _picker_list(4)
+        self.list.setProperty("headphonePicker", True)
+        self.list.setIconSize(QSize(42, 42))
         self.list.setMinimumWidth(280)
-        self.list.itemSelectionChanged.connect(self._selection_changed)
-        self.list.itemDoubleClicked.connect(lambda _: self._accept_if_selected())
+        self._model = _PickerRows(
+            self.list,
+            "还没有耳机曲线，请先在素材库导入",
+            none_label=none_label if allow_none else None,
+            photos=True,
+        )
+        self.list.setModel(self._model)
+        self.list.selectionModel().selectionChanged.connect(self._selection_changed)
+        self.list.doubleClicked.connect(self._accept_if_selected)
         splitter.addWidget(self.list)
 
         detail = QFrame()
@@ -218,58 +289,28 @@ class HeadphonePickerDialog(FramelessDialog):
         root.addLayout(buttons)
 
         self._filter()
-        target_data = (
-            current_id
-            if current_id is not None
-            else (NONE_ID if allow_none else None)
-        )
-        if target_data is not None:
-            for row in range(self.list.count()):
-                if self.list.item(row).data(Qt.UserRole) == target_data:
-                    self.list.setCurrentRow(row)
-                    break
-        else:
-            self.select_button.setEnabled(False)
+        target_id = NONE_ID if current_id is None and allow_none else current_id
+        if target_id is not None:
+            self.list.setCurrentIndex(self._model.index_for_id(target_id))
 
     def _filter(self, *_args) -> None:
-        query = self.search_edit.text().strip().lower()
-        tokens = [token for token in query.split() if token]
+        tokens = self.search_edit.text().lower().split()
         selected = self._selected_data()
-        self.list.blockSignals(True)
-        self.list.clear()
-        if self._allow_none:
-            item = QListWidgetItem(self._none_label)
-            item.setData(Qt.UserRole, NONE_ID)
-            self.list.addItem(item)
-        for headphone in self._headphones:
-            haystack = f"{headphone.name} {headphone.measurement_source} {headphone.notes}".lower()
-            if tokens and not all(token in haystack for token in tokens):
-                continue
-            item = QListWidgetItem(
-                f"{headphone.name}\n{headphone.measurement_source or '测量来源未填写'}"
-            )
-            item.setData(Qt.UserRole, headphone.id)
-            item.setIcon(_icon_for(headphone.photo.path if headphone.photo else None))
-            item.setToolTip(headphone.name)
-            self.list.addItem(item)
-        if self.list.count() == 0:
-            item = QListWidgetItem("还没有耳机曲线，请先在素材库导入")
-            item.setFlags(Qt.NoItemFlags)
-            self.list.addItem(item)
-        self.list.blockSignals(False)
-        self.select_button.setEnabled(False)
+        rows = self._headphones
+        if tokens:
+            rows = []
+            for headphone in self._headphones:
+                haystack = f"{headphone.name} {headphone.measurement_source} {headphone.notes}".lower()
+                if all(token in haystack for token in tokens):
+                    rows.append(headphone)
+        self._model.set_rows(rows)
         if selected is not None:
-            for row in range(self.list.count()):
-                if self.list.item(row).data(Qt.UserRole) == selected:
-                    self.list.setCurrentRow(row)
-                    break
+            self.list.setCurrentIndex(self._model.index_for_id(selected))
+        if self._selected_data() is None:
+            self._selection_changed()
 
     def _selected_data(self) -> int | None:
-        item = self.list.currentItem() if hasattr(self, "list") else None
-        if item is None:
-            return None
-        value = item.data(Qt.UserRole)
-        return None if value is None else int(value)
+        return _selected_id(self.list)
 
     def _selection_changed(self) -> None:
         value = self._selected_data()

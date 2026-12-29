@@ -3619,6 +3619,17 @@ class MainWindow(QMainWindow):
             return
         self.stage_status.setText("")
 
+    def _exec_picker(self, dialog: QDialog) -> int:
+        # Leave the last wallpaper frame visible while the modal owns input.
+        self.wallpaper.picker_open = True
+        try:
+            self.wallpaper.sync()
+            return dialog.exec()
+        finally:
+            self.wallpaper.picker_open = False
+            dialog.deleteLater()
+            self.wallpaper.sync()
+
     def _on_album_clicked(self) -> None:
         self._all_tracks = self.repository.list_tracks()
         if self._current_track is not None:
@@ -3628,7 +3639,7 @@ class MainWindow(QMainWindow):
             self._all_tracks,
             self._current_track.id if self._current_track is not None else None,
         )
-        if dialog.exec() != QDialog.Accepted:
+        if self._exec_picker(dialog) != QDialog.Accepted:
             return
         track_id = dialog.selected_track_id()
         if track_id is not None:
@@ -3915,7 +3926,7 @@ class MainWindow(QMainWindow):
             allow_none=True,
             none_label="未选择",
         )
-        if dialog.exec() != QDialog.Accepted:
+        if self._exec_picker(dialog) != QDialog.Accepted:
             return
         headphone_id = dialog.selected_headphone_id()
         index = self.source_combo.findData(headphone_id)
@@ -3930,7 +3941,7 @@ class MainWindow(QMainWindow):
             allow_none=True,
             none_label="原声",
         )
-        if dialog.exec() != QDialog.Accepted:
+        if self._exec_picker(dialog) != QDialog.Accepted:
             return
         headphone_id = dialog.selected_headphone_id()
         index = self.target_combo.findData(headphone_id)

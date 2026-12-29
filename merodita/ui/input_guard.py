@@ -76,7 +76,8 @@ class WheelGuard(QObject):
                     event.accept()
                     return True
                 if pixel_scroll and isinstance(area, (QAbstractItemView, QScrollArea)):
-                    if isinstance(area, QAbstractItemView):
+                    if (isinstance(area, QAbstractItemView)
+                            and area.verticalScrollMode() != QAbstractItemView.ScrollMode.ScrollPerPixel):
                         area.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
                     bar = area.verticalScrollBar()
                     scroll = getattr(bar, "_wheel_scroll", None)
@@ -115,7 +116,8 @@ class WheelGuard(QObject):
 
     def _scroll_area(self, area: QAbstractScrollArea, delta: int) -> bool:
         if isinstance(area, QAbstractItemView):
-            area.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+            if area.verticalScrollMode() != QAbstractItemView.ScrollMode.ScrollPerPixel:
+                area.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         # Abstract scroll areas with custom wheel behavior keep their native event.
         elif not isinstance(area, QScrollArea):
             return False

@@ -127,6 +127,7 @@ class Wallpaper(QWidget):
         self.motion_enabled = True
         self.colors = PALETTES["初见"]
         self.suspended = False
+        self.picker_open = False
         self.fade = PaintFade(self, 950)
         self.protection = 0.0
         self.clock = QTimer(self)
@@ -260,12 +261,12 @@ class Wallpaper(QWidget):
         self.fade.clear()
 
     def sync(self):
-        active = (not self.suspended and self.isVisible() and not self.window().isMinimized() and not self.error
-                  and self.motion_enabled and (self.playing or not self.options.pause))
+        visible = (not self.suspended and not self.picker_open and self.isVisible()
+                   and not self.window().isMinimized() and not self.error)
+        active = visible and self.motion_enabled and (self.playing or not self.options.pause)
         for decoder in (self.movie, self.video):
             if decoder:
-                need_poster = (decoder is self.video and self.video_frame_pending and self.isVisible()
-                               and not self.window().isMinimized() and not self.suspended and not self.error)
+                need_poster = (decoder is self.video and self.video_frame_pending and visible)
                 if active or need_poster:
                     if decoder is self.video:
                         decoder.play()

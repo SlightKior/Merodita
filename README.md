@@ -156,7 +156,7 @@ foreach ($mode in 'onedir', 'onefile') {
 }
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
 if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
-Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.7.0.exe
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.7.1.exe
 Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 

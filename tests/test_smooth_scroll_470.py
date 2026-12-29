@@ -1,4 +1,4 @@
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QPoint, QPointF, QTimer, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QListWidget, QScrollBar
@@ -68,3 +68,29 @@ def test_wheel_keeps_fractional_steps_after_subpixel_input():
         assert scroll.scroll(0.15)
     QTest.qWait(200)
     assert bar.value() == 1
+
+
+def test_wheel_produces_frames_during_a_rapid_input_burst():
+    app = QApplication.instance() or QApplication([])
+    bar = QScrollBar()
+    bar.setRange(0, 10000)
+    bar.setPageStep(500)
+    scroll = SmoothScroll(bar)
+    frames = []
+    bar.valueChanged.connect(frames.append)
+    events = []
+    input_timer = QTimer()
+    input_timer.setTimerType(Qt.TimerType.PreciseTimer)
+
+    def wheel():
+        events.append(bar.value())
+        scroll.scroll(18)
+
+    input_timer.timeout.connect(wheel)
+    input_timer.start(5)
+    QTest.qWait(180)
+    input_timer.stop()
+    assert len(events) >= 5
+    assert len(frames) >= 3 and frames == sorted(frames)
+    QTest.qWait(200)
+    assert bar.value() == len(events) * 18

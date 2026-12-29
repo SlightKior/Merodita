@@ -1131,17 +1131,18 @@ QTabBar::tab:selected {
 QTabBar::tab:hover {
     color: #DCE8F5;
 }
-QListWidget#LibraryList, QListWidget#LibraryGrid, QListWidget#CurveList, QListWidget#SettingsNavigation {
+QListView#LibraryList, QListWidget#LibraryGrid, QListWidget#CurveList, QListWidget#SettingsNavigation {
     background: transparent;
     border: none;
     color: #F4F8FC;
     outline: none;
 }
-QListWidget#LibraryList::item {
+QListView#LibraryList::item {
     padding: 11px 10px;
     border-radius: 8px;
     margin: 2px 0px;
 }
+QListView#LibraryList[headphonePicker="true"]::item { min-height: 42px; }
 QListWidget#CurveList::item, QListWidget#SettingsNavigation::item {
     padding: 0;
     margin: 0;
@@ -1149,7 +1150,7 @@ QListWidget#CurveList::item, QListWidget#SettingsNavigation::item {
     border-radius: 8px;
 }
 QListWidget#SettingsNavigation::item { padding: 0 12px; }
-QListWidget#LibraryList::item:selected, QListWidget#CurveList::item:selected, QListWidget#SettingsNavigation::item:selected {
+QListView#LibraryList::item:selected, QListWidget#CurveList::item:selected, QListWidget#SettingsNavigation::item:selected {
     background: #2D5A7C;
 }
 QListWidget#LibraryGrid::item {
