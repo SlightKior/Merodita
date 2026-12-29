@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import bisect
 import math
 import time
 
-from PySide6.QtCore import QEvent, QPropertyAnimation, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPropertyAnimation, QPointF, QRect, QRectF, QSize, Qt, QTimer, QEasingCurve, QVariantAnimation, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -20,12 +21,16 @@ from PySide6.QtGui import (
     QPixmap,
     QRadialGradient,
     QShortcut,
+    QStaticText,
+    QTextOption,
+    QTransform,
 )
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QListWidget,
     QHBoxLayout,
     QSlider,
+    QPushButton,
     QLabel,
     QSizePolicy,
     QVBoxLayout,
@@ -41,6 +46,7 @@ from ..lyrics import (
     LyricsDocument,
     ResolvedLyrics,
 )
+from ..timeline import format_timecode
 from .listening import ListeningIcon, ListeningProgress
 from .micro_motion import PaintFade
 from .theme import COLORS
@@ -130,7 +136,8 @@ class LyricsView(QWidget):
         self.pace = 1.0
         self.lyric_font = ''
         self.active_weight = 590
-        self._height_cache = {}
+        self._line_cache = OrderedDict()
+        self._plain_layout_cache = None
         self.shared_background = False
         self.alignment = "auto"
         self.reflection = True
@@ -149,6 +156,26 @@ class LyricsView(QWidget):
         self._kaomoji_to = 0
         self._plain_scroll = 0.0
         self._plain_max_scroll = 0.0
+        self._plain_motion = QVariantAnimation(self)
+        self._plain_motion.setDuration(140)
+        self._plain_motion.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._plain_motion.valueChanged.connect(self._set_plain_scroll)
+        self._browse_timer = QTimer(self)
+        self._browse_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._browse_timer.setSingleShot(True)
+        self._browse_timer.setInterval(round(LYRIC_BROWSE_RETURN_SECONDS * 1000))
+        self._browse_timer.timeout.connect(self._on_animation_tick)
+        self.browse_button = QPushButton(self)
+        self.browse_button.setObjectName("GhostButton")
+        self.browse_button.setToolTip("跳转到选中的歌词时间")
+        self.browse_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.browse_button.clicked.connect(self._activate_browse_line)
+        self._browse_seek = QShortcut(self)
+        self._browse_seek.setKeys([QKeySequence(Qt.Key.Key_Return), QKeySequence(Qt.Key.Key_Enter)])
+        self._browse_seek.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._browse_seek.activated.connect(self._activate_browse_line)
+        self._browse_seek.setEnabled(False)
+        self.browse_button.hide()
         self._cover_path = ""
         self._cover: QPixmap | None = None
         self._timer = QTimer(self)
@@ -183,7 +210,8 @@ class LyricsView(QWidget):
         self.neighbor_alpha = options.dim / 100
         self.anchor = options.anchor / 100
         self.pace = options.pace / 100
-        self._height_cache.clear()
+        self._line_cache.clear()
+        self._plain_layout_cache = None
         self.font_scale = options.size / 100
         self.alignment = options.align
         self.reflection = options.reflection
@@ -202,6 +230,14 @@ class LyricsView(QWidget):
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().resizeEvent(event)
         self._position_return_button()
+        if self._browse_index is not None:
+            self._place_browse_button()
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.DevicePixelRatioChange):
+            self._line_cache.clear()
+            self._plain_layout_cache = None
+        super().changeEvent(event)
 
     def set_kaomoji_dwell(self, dwell_ms: int) -> None:
         self._dwell_ms = max(
@@ -242,7 +278,8 @@ class LyricsView(QWidget):
         signature = (track_id, resolved.raw, int(resolved.offset_ms))
         if signature != self._signature:
             self._signature = signature
-            self._height_cache.clear()
+            self._line_cache.clear()
+            self._plain_layout_cache = None
             self._document = resolved.document
             self._lines = resolved.document.lines
             self._timed = resolved.document.timed and bool(self._lines)
@@ -257,6 +294,10 @@ class LyricsView(QWidget):
             self._animating = False
             self._visual_index = -0.8
             self._browse_index = None
+            self._browse_timer.stop()
+            self.browse_button.hide()
+            self._browse_seek.setEnabled(False)
+            self._plain_motion.stop()
             self._browse_changed_at = 0.0
             self._wheel_remainder = 0.0
             self._hit_lines.clear()
@@ -288,7 +329,8 @@ class LyricsView(QWidget):
         if index == self._current_index:
             return
         self._current_index = index
-        self._animate_visual(animate=animate)
+        if self._browse_index is None:
+            self._animate_visual(animate=animate)
 
     def _display_index(self) -> int:
         if self._browse_index is not None:
@@ -299,9 +341,12 @@ class LyricsView(QWidget):
         index = self._display_index()
         target = float(index) if index >= 0 else -0.8
         now = time.monotonic()
+        if self._animating and animate and self.motion_enabled:
+            phase = min(1.0, max(0.0, (now - self._visual_started) / self._duration))
+            self._visual_index, self._velocity = self._sample_motion(phase)
         if animate and self.motion_enabled and self.isVisible() and abs(target - self._visual_index) > 0.0001:
             delta = target - self._visual_index
-            self._duration = LYRIC_ANIMATION_SECONDS / self.pace
+            self._duration = (0.17 if self._browse_index is not None else LYRIC_ANIMATION_SECONDS) / self.pace
             if self._browse_index is None and 0 <= index < len(self._times) - 1:
                 interval = (self._times[index + 1] - self._times[index]) / 1000
                 self._duration = min(self._duration, max(0.12, interval * 0.8))
@@ -319,7 +364,7 @@ class LyricsView(QWidget):
             self._visual_index = target
             self._animating = False
         self._sync_timer()
-        self.update()
+        self.update(self._content_geometry()[1].toAlignedRect())
 
     def _sample_motion(self, phase):
         # Monotone cubic Hermite, ending at rest.
@@ -335,17 +380,42 @@ class LyricsView(QWidget):
             return False
         base = self._browse_index if self._browse_index is not None else max(0, self._current_index)
         target = max(0, min(len(self._lines) - 1, base + int(steps)))
+        unchanged = self._browse_index == target
         self._browse_index = target
         self._browse_changed_at = time.monotonic()
-        self._animate_visual(animate=True)
+        self._browse_timer.start()
+        if not unchanged:
+            timestamp = format_timecode(max(0, min(self._duration_ms, self._times[target])), compact=True)
+            self.browse_button.setText(f"▶  {timestamp}")
+            self.browse_button.setAccessibleName(f"跳转到选中歌词 {timestamp}")
+            self._place_browse_button()
+            self.browse_button.show()
+            self._browse_seek.setEnabled(True)
+            self._animate_visual(animate=True)
         return True
+
+    def _place_browse_button(self) -> None:
+        rect = self._content_geometry()[1]
+        wide = rect.width() >= 350.0
+        width = self._browse_rail_width() - 8
+        height = max(28, self.browse_button.sizeHint().height())
+        y = rect.top() + rect.height() * self.anchor - height / 2 if wide else rect.bottom() - height - 3
+        self.browse_button.setGeometry(round(rect.right() - width - 4), round(y), width, height)
+        self.browse_button.raise_()
+
+    def _browse_rail_width(self) -> int:
+        return max(86, QFontMetrics(self.browse_button.font()).horizontalAdvance("▶  0:00:00") + 32)
+
+    def _activate_browse_line(self) -> None:
+        if self._browse_index is not None:
+            self._activate_line(self._browse_index)
 
     def _sync_timer(self) -> None:
         if not self.isVisible():
             self._timer.stop()
             return
         timed_motion = self._content_alpha < 1.0 or (
-            self._timed and (self._animating or self._browse_index is not None)
+            self._timed and self._animating
         )
         needs_tick = timed_motion or not self._lines
         interval = (
@@ -371,9 +441,12 @@ class LyricsView(QWidget):
         if (
             self._timed
             and self._browse_index is not None
-            and now - self._browse_changed_at >= LYRIC_BROWSE_RETURN_SECONDS
+            and (not self._browse_timer.isActive() or now - self._browse_changed_at >= LYRIC_BROWSE_RETURN_SECONDS)
         ):
             self._browse_index = None
+            self._browse_timer.stop()
+            self.browse_button.hide()
+            self._browse_seek.setEnabled(False)
             self._animate_visual(animate=True)
             changed = True
         if self._timed and self._animating:
@@ -418,7 +491,9 @@ class LyricsView(QWidget):
         self.background_fade.clear()
         self.artwork_fade.clear()
         self._art_layer = None
-        self._timer.stop()
+        self.stop_animation()
+        self.browse_button.hide()
+        self._browse_seek.setEnabled(False)
         if self._browse_index is not None:
             self._browse_index = None
             self._visual_index = float(self._current_index) if self._current_index >= 0 else -0.8
@@ -427,6 +502,8 @@ class LyricsView(QWidget):
 
     def stop_animation(self) -> None:
         self._timer.stop()
+        self._browse_timer.stop()
+        self._plain_motion.stop()
 
     def _paint_background(self, painter: QPainter) -> None:
         self._paint_background_base(painter)
@@ -766,84 +843,58 @@ class LyricsView(QWidget):
             font.setFamily(self.lyric_font)
         return font
 
-    def _measure_parts(
-        self, text: str, width: float, weight: float, compact: bool
-    ) -> list[tuple[str, QFont, QFontMetrics, int, bool]]:
-        large = {"compact": 13, "standard": 18, "listening": 24, "immersive": 28}[self._presentation]
-        active_size = large * self.font_scale
-        result: list[tuple[str, QFont, QFontMetrics, int, bool]] = []
-        for index, part in enumerate(text.split("\n")):
-            primary = index == 0
-            if primary:
-                font = self._line_font(active_size, False)
-                font.setWeight(
-                    QFont.Weight(round(400 + (self.active_weight - 400) * weight))
-                )
-            else:
-                font = self._line_font(max(8.8, active_size * self.translation), False)
-            metrics = QFontMetrics(font)
-            height = metrics.boundingRect(
-                QRect(0, 0, max(1, int(width)), 4000),
-                int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignHCenter),
-                part,
-            ).height()
-            result.append((part, font, metrics, max(height, metrics.height()), primary))
+    def _static_text(self, value: str, width: int, font: QFont, *, plain: bool = False):
+        align = {"left": Qt.AlignLeft, "right": Qt.AlignRight, "center": Qt.AlignHCenter}
+        default = Qt.AlignHCenter if plain or self._presentation == "compact" else Qt.AlignLeft
+        option = QTextOption(align.get(self.alignment, default))
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        text = QStaticText(value)
+        text.setTextFormat(Qt.TextFormat.PlainText)
+        text.setTextWidth(width)
+        text.setTextOption(option)
+        text.prepare(QTransform(), font)
+        return text, max(text.size().height(), QFontMetrics(font).height())
+
+    def _line_layout(self, value: str, width: int, active: bool) -> tuple:
+        key = (value, width, active)
+        cached = self._line_cache.get(key)
+        if cached is not None:
+            self._line_cache.move_to_end(key)
+            return cached
+        size = {"compact": 13, "standard": 18, "listening": 24, "immersive": 28}[self._presentation]
+        size *= self.font_scale
+        primary = self._line_font(size, False)
+        primary.setWeight(QFont.Weight(self.active_weight if active else 400))
+        secondary = self._line_font(max(8.8, size * self.translation), False)
+        gap = {"compact": 3.0, "immersive": 6.0}.get(self._presentation, 5.0)
+        parts = []
+        top = 0.0
+        for index, part in enumerate(value.split("\n")):
+            font = secondary if index else primary
+            text, height = self._static_text(part, width, font)
+            parts.append((text, font, top))
+            top += height + gap
+        result = (top - gap, parts)
+        if len(self._line_cache) >= 256:
+            self._line_cache.popitem(last=False)
+        self._line_cache[key] = result
         return result
 
-    def _line_height(
-        self, text: str, width: float, weight: float, compact: bool
-    ) -> float:
-        key = (text, int(width), weight)
-        if key in self._height_cache:
-            return self._height_cache[key]
-        if len(self._height_cache) >= 256:
-            self._height_cache.clear()
-        parts = self._measure_parts(text, width, weight, compact)
-        gap = 3.0 if compact else (6.0 if self._presentation == "immersive" else 5.0)
-        height = sum(part[3] for part in parts) + gap * max(0, len(parts) - 1)
-        self._height_cache[key] = height
-        return height
-
-    def _draw_lyric_line(
-        self,
-        painter: QPainter,
-        text: str,
-        center_x: float,
-        center_y: float,
-        width: float,
-        weight: float,
-        compact: bool,
-    ) -> float:
-        parts = self._measure_parts(text, width, weight, compact)
-        gap = 3.0 if compact else (6.0 if self._presentation == "immersive" else 5.0)
-        total = sum(part[3] for part in parts) + gap * max(0, len(parts) - 1)
+    def _draw_lyric_line(self, painter, layout, left, center_y, weight, selected) -> None:
+        total, parts = layout
         y = center_y - total / 2.0
         alpha = round(255 * weight * (1 + (self.neighbor_alpha - 1) * (1 - weight)))
-        align = {"left": Qt.AlignLeft, "right": Qt.AlignRight, "center": Qt.AlignHCenter}
-        horizontal = align.get(self.alignment, Qt.AlignHCenter if compact else Qt.AlignLeft)
-        for part, font, _metrics, height, primary in parts:
-            painter.setFont(font)
-            if primary:
-                if weight > 0.9 and self._browse_index is not None:
-                    color = QColor(COLORS["accent_hover"])
-                else:
-                    color = QColor(
-                        COLORS["text_strong"] if weight > 0.6 else COLORS["text"]
-                    )
-                color.setAlpha(max(0, min(255, alpha)))
-            else:
+        for index, (text, font, top) in enumerate(parts):
+            if index:
                 color = QColor(COLORS["text_muted"])
-                color.setAlpha(max(0, min(255, int(alpha * 0.78))))
+                color.setAlpha(max(0, min(255, round(alpha * 0.78))))
+            else:
+                role = "accent_hover" if selected else "text_strong" if weight > 0.6 else "text"
+                color = QColor(COLORS[role])
+                color.setAlpha(max(0, min(255, alpha)))
             painter.setPen(color)
-            painter.drawText(
-                QRectF(center_x - width / 2.0, y, width, height + 1.0),
-                horizontal
-                | Qt.AlignmentFlag.AlignTop
-                | Qt.TextFlag.TextWordWrap,
-                part,
-            )
-            y += height + gap
-        return total
+            painter.setFont(font)
+            painter.drawStaticText(QPointF(left, y + top), text)
 
     def _paint_timed(self, painter: QPainter, rect: QRectF) -> None:
         mode = self._presentation
@@ -857,13 +908,17 @@ class LyricsView(QWidget):
             width = min(rect.width() - 24.0, 920.0)
             if width < 120.0:
                 width = max(80.0, rect.width() - 16.0)
-        center_x = rect.center().x()
+        rail = self._browse_rail_width() if rect.width() >= 350 else 0
+        width = max(40, int(width - rail))
+        center_x = rect.center().x() - rail / 2
+        left = center_x - width / 2
         visual = self._visual_index
         pivot = max(0, min(len(self._lines) - 1, math.floor(visual)))
         gap = (15 if compact else 32 if mode == "immersive" else 22) * self.line_spacing
         first, last = max(0, pivot - 6), min(len(self._lines), pivot + 8)
-        heights = {i: self._line_height(self._lines[i].text, width, 1, compact)
+        layouts = {i: self._line_layout(self._lines[i].text, width, True)
                    for i in range(first, last)}
+        heights = {i: layout[0] for i, layout in layouts.items()}
         positions = {first: 0.0}
         for i in range(first + 1, last):
             positions[i] = positions[i-1] + gap + (heights[i-1] + heights[i]) / 2
@@ -875,6 +930,17 @@ class LyricsView(QWidget):
 
         painter.save()
         painter.setClipRect(rect)
+        if self._browse_index is not None:
+            marker = QColor(COLORS["accent"])
+            marker.setAlpha(38)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(marker)
+            center = rect.top() + rect.height() * self.anchor
+            band = min(24.0, (heights.get(self._browse_index, 24.0) + 10) / 2)
+            painter.drawRoundedRect(QRectF(rect.left(), center - band, rect.width(), band * 2), 8, 8)
+            marker.setAlpha(200)
+            painter.setBrush(marker)
+            painter.drawRoundedRect(QRectF(rect.left(), center - 8, 3, 16), 1.5, 1.5)
         stagger = {"soft": 0.042, "lively": 0.084}.get(self.motion_style, 0.0)
         previous_bottom = -math.inf
         for index in range(first, last):
@@ -909,37 +975,38 @@ class LyricsView(QWidget):
                     ),
                 )
             )
-            self._draw_lyric_line(
-                painter,
-                self._lines[index].text,
-                center_x,
-                center_y,
-                width,
-                weight,
-                compact,
+            selected = index == self._browse_index
+            if selected:
+                weight = max(weight, fade * 0.93)
+            layout = layouts[index] if selected or weight >= 0.72 else self._line_layout(
+                self._lines[index].text, width, False,
             )
+            self._draw_lyric_line(painter, layout, left, center_y, weight, selected)
         painter.restore()
 
     def _plain_font(self) -> QFont:
         size = {"compact": 9.2, "immersive": 14.0, "standard": 11.6, "listening": 14.0}
         return self._line_font(size[self._presentation] * self.font_scale, False)
 
-    def _plain_layout(self, width: float) -> tuple[list[tuple[str, float, float]], float]:
+    def _plain_layout(self, width: int):
+        if self._plain_layout_cache is not None and self._plain_layout_cache[0] == width:
+            return self._plain_layout_cache[1:]
         font = self._plain_font()
         metrics = QFontMetrics(font)
         gap = max(8.0, metrics.height() * 0.38) * self.line_spacing
-        entries: list[tuple[str, float, float]] = []
+        entries = []
+        bottoms = []
         y = 0.0
+        bounds = QRect(0, 0, width, 4000)
+        flags = int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignHCenter)
         for line in self._lines:
-            height = metrics.boundingRect(
-                QRect(0, 0, max(1, int(width)), 4000),
-                int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignHCenter),
-                line.text,
-            ).height()
-            height = max(height, metrics.height())
+            height = max(metrics.boundingRect(bounds, flags, line.text).height(), metrics.height())
             entries.append((line.text, y, height))
+            bottoms.append(y + height)
             y += height + gap
-        return entries, max(0.0, y - gap)
+        total = max(0.0, y - gap)
+        self._plain_layout_cache = (width, font, entries, bottoms, total)
+        return font, entries, bottoms, total
 
     def _paint_plain(self, painter: QPainter, rect: QRectF) -> None:
         if self._presentation == "compact":
@@ -950,11 +1017,11 @@ class LyricsView(QWidget):
             width = min(rect.width() - 24.0, 900.0)
             if width < 120.0:
                 width = max(80.0, rect.width() - 16.0)
-        entries, total = self._plain_layout(width)
+        width = max(1, int(width))
+        font, entries, bottoms, total = self._plain_layout(width)
         viewport = rect.adjusted(0.0, 8.0, 0.0, -10.0)
         self._plain_max_scroll = max(0.0, total - viewport.height() + 8.0)
         self._plain_scroll = max(0.0, min(self._plain_max_scroll, self._plain_scroll))
-        font = self._plain_font()
         painter.setFont(font)
         color = QColor(COLORS["text"])
         color.setAlpha(225)
@@ -962,10 +1029,12 @@ class LyricsView(QWidget):
         painter.save()
         painter.setClipRect(viewport)
         left = rect.center().x() - width / 2.0
-        for text, y, height in entries:
+        first = bisect.bisect_left(bottoms, self._plain_scroll - 8.0)
+        for index in range(first, len(entries)):
+            text, y, height = entries[index]
             draw_y = viewport.top() + y - self._plain_scroll
-            if draw_y + height < viewport.top() - 8.0 or draw_y > viewport.bottom() + 8.0:
-                continue
+            if draw_y > viewport.bottom() + 8.0:
+                break
             painter.drawText(
                 QRectF(left, draw_y, width, height + 1.0),
                 {"left": Qt.AlignLeft, "right": Qt.AlignRight}.get(self.alignment, Qt.AlignHCenter)
@@ -997,7 +1066,7 @@ class LyricsView(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         self._paint_background(painter)
-        if self._presentation != "listening":
+        if self._presentation != "listening" and event.rect().top() < 64:
             self._paint_header(painter, QRectF(self.rect()))
         art_rect, content = self._content_geometry()
         if art_rect is not None and event.rect().left() < art_rect.right() + 24:
@@ -1021,7 +1090,7 @@ class LyricsView(QWidget):
         target = max(0, min(self._duration_ms, int(round(position_ms))))
         self.seek_requested.emit(target)
 
-    def _browse_from_wheel(self, delta: int) -> bool:
+    def _browse_from_wheel(self, delta: float) -> bool:
         if not delta or not self._timed or not self._lines:
             return False
         # Wheel down previews later lyric lines, wheel up earlier lines.
@@ -1035,29 +1104,50 @@ class LyricsView(QWidget):
 
     def _activate_line(self, index: int) -> None:
         self._browse_index = None
+        self._browse_timer.stop()
+        self.browse_button.hide()
+        self._browse_seek.setEnabled(False)
         self._browse_changed_at = 0.0
         self._wheel_remainder = 0.0
         self._request_seek(int(self._times[index]))
+        # A seek to the current position can leave the player position unchanged.
+        # In that case settle the viewport and clear its selection overlay here.
+        if self._visual_to != self._display_index() or not self._animating:
+            self._animate_visual(animate=True)
+        else:
+            self.update(self._content_geometry()[1].toAlignedRect())
 
     def wheelEvent(self, event) -> None:  # noqa: N802 - Qt API
         if self._presentation == "listening" and not self._content_geometry()[1].contains(event.position()):
             event.ignore()
             return
+        pixel = event.pixelDelta().y()
         delta = event.angleDelta().y()
-        if not delta:
-            delta = event.pixelDelta().y()
-        if self._timed and self._browse_from_wheel(delta):
+        if self._timed and self._browse_from_wheel(pixel * (120.0 / 32.0) if pixel else delta):
             event.accept()
             return
-        if self._lines and not self._timed and delta:
-            self._plain_scroll = max(
-                0.0,
-                min(self._plain_max_scroll, self._plain_scroll - (delta / 120.0) * 52.0),
-            )
-            self.update()
+        if self._lines and not self._timed and (pixel or delta) and self._plain_max_scroll:
+            if pixel or not self.motion_enabled:
+                self._plain_motion.stop()
+                self._set_plain_scroll(self._plain_scroll - (pixel or delta / 120 * 52))
+            else:
+                distance = -delta / 120 * 52
+                animation = self._plain_motion
+                end = animation.endValue() if animation.state() == QVariantAnimation.State.Running else None
+                if end is None or (end - self._plain_scroll) * distance < 0:
+                    end = self._plain_scroll
+                target = max(0.0, min(self._plain_max_scroll, end + distance))
+                animation.stop()
+                animation.setStartValue(self._plain_scroll)
+                animation.setEndValue(target)
+                animation.start()
             event.accept()
             return
         event.ignore()
+
+    def _set_plain_scroll(self, position: float) -> None:
+        self._plain_scroll = max(0.0, min(self._plain_max_scroll, position))
+        self.update(self._content_geometry()[1].toAlignedRect())
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt API
         if self._presentation == "listening":
@@ -1087,6 +1177,14 @@ class LyricsView(QWidget):
         super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            if self._browse_step(1 if event.key() == Qt.Key.Key_Down else -1):
+                event.accept()
+                return
+        if self._browse_index is not None and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self._activate_browse_line()
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Escape:
             self.back_requested.emit()
             event.accept()

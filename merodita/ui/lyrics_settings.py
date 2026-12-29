@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, Signal
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QListView,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -33,6 +34,28 @@ from ..lyrics import (
 from .app_dialogs import AppMessageBox
 from .theme import style_combo_popup
 from .widgets import TriangleDoubleSpinBox
+
+
+class _TrackChoices(QAbstractListModel):
+    """Provide only the requested combo-box rows for large music libraries."""
+
+    def __init__(self, tracks, parent):
+        super().__init__(parent)
+        self._tracks = tracks
+
+    def rowCount(self, parent=QModelIndex()) -> int:  # noqa: N802 - Qt API
+        return 0 if parent.isValid() else len(self._tracks)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or not 0 <= index.row() < len(self._tracks):
+            return None
+        track = self._tracks[index.row()]
+        if role == Qt.ItemDataRole.UserRole:
+            return track.id
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            caption = track.title or Path(track.path).stem
+            return f"{caption} - {track.artist}" if track.artist else caption
+        return None
 
 
 class LyricsSettingsPanel(QWidget):
@@ -177,6 +200,9 @@ class LyricsSettingsPanel(QWidget):
         )
         self.track_combo.setMinimumContentsLength(20)
         self.track_combo.setMaxVisibleItems(16)
+        view = self.track_combo.view()
+        if isinstance(view, QListView):
+            view.setUniformItemSizes(True)
         style_combo_popup(self.track_combo)
         track_row.addWidget(self.track_combo, 1)
         self.source_badge = QLabel("无歌词")
@@ -254,19 +280,11 @@ class LyricsSettingsPanel(QWidget):
     def _populate_tracks(self, current_track_id: int | None) -> None:
         self._loading = True
         try:
-            self.track_combo.clear()
-            for track in self._tracks:
-                caption = track.title or Path(track.path).stem
-                if track.artist:
-                    caption += " - " + track.artist
-                self.track_combo.addItem(caption, track.id)
-                self.track_combo.setItemData(
-                    self.track_combo.count() - 1, caption, Qt.ItemDataRole.ToolTipRole
+            self.track_combo.setModel(_TrackChoices(self._tracks, self.track_combo))
+            if self._tracks:
+                index = next(
+                    (index for index, track in enumerate(self._tracks) if track.id == current_track_id), 0,
                 )
-            index = self.track_combo.findData(current_track_id)
-            if index < 0 and self.track_combo.count():
-                index = 0
-            if index >= 0:
                 self.track_combo.setCurrentIndex(index)
             self.track_combo.currentIndexChanged.connect(self._on_track_combo_changed)
         finally:

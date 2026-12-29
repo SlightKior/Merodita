@@ -269,7 +269,9 @@ class Wallpaper(QWidget):
                 if active or need_poster:
                     if decoder is self.video:
                         decoder.play()
-                    else:
+                    elif decoder.state() == QMovie.MovieState.Paused:
+                        decoder.setPaused(False)
+                    elif decoder.state() == QMovie.MovieState.NotRunning:
                         decoder.start()
                 else:
                     if decoder is self.movie:
@@ -277,9 +279,12 @@ class Wallpaper(QWidget):
                     else:
                         decoder.pause()
         if active and self.options.mode in ANIMATED:
+            interval = round(1000 / self.options.fps)
             if not self.clock.isActive():
                 self.last_tick = time.monotonic()
-            self.clock.start(round(1000 / self.options.fps))
+                self.clock.start(interval)
+            elif self.clock.interval() != interval:
+                self.clock.setInterval(interval)
         else:
             self.clock.stop()
 

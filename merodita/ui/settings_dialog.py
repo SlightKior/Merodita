@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
+from functools import cached_property
+
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -22,13 +24,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import CODENAME, __version__
 from ..paths import AppPaths, package_asset
+from .about_page import AboutPage
 from .appearance_editor import AppearanceEditor
 from .app_dialogs import FramelessDialog, WindowBar
 from .motion_settings import MotionSettingsPage
 from .motion_preferences import MotionPreferences
-from .shortcuts import ShortcutEditor
+from .shortcuts import ShortcutEditor, default_bindings, normalize_sequence
 from .lyrics_settings import LyricsSettingsPanel
 from .theme import (
     MAX_FONT_SIZE,
@@ -43,6 +45,8 @@ from .widgets import TriangleDoubleSpinBox, TriangleSpinBox
 
 
 class SettingsDialog(FramelessDialog):
+    lyrics_changed = Signal(int)
+
     def __init__(
         self,
         paths: AppPaths,
@@ -71,6 +75,21 @@ class SettingsDialog(FramelessDialog):
         super().__init__(parent)
         self.paths = paths
         self._default_cover_source: str | None = None
+        self._default_cover_path = default_cover_path
+        self._lyrics_inputs = (lyrics_manager, tracks, current_track_id)
+        self._lyrics_dwell = kaomoji_dwell_ms
+        self._lyrics_mode = lyrics_display_mode
+        self._motion_preferences = motion_preferences or MotionPreferences()
+        self._motion_cover = motion_cover
+        self._shortcuts = default_bindings()
+        if shortcuts:
+            for action, defaults in self._shortcuts.items():
+                self._shortcuts[action] = [
+                    text for item in shortcuts.get(action, defaults)[:2]
+                    if (text := normalize_sequence(item))
+                ]
+        sequences = [key for keys in self._shortcuts.values() for key in keys]
+        self._initial_shortcut_conflicts = len(set(sequences)) != len(sequences)
         self.setWindowTitle("设置")
         self.setMinimumSize(760, 700)
         self.resize(800, 780)
@@ -221,9 +240,6 @@ class SettingsDialog(FramelessDialog):
         license_button.clicked.connect(self._open_license_file)
         row.addWidget(license_button)
         row.addStretch(1)
-        version = QLabel(f"Merodita {__version__}  ·  {CODENAME}")
-        version.setObjectName("DialogMuted")
-        row.addWidget(version)
         data_layout.addLayout(row)
         general_layout.addWidget(data_panel)
         general_layout.addStretch(1)
@@ -314,7 +330,6 @@ class SettingsDialog(FramelessDialog):
         cover_layout.addWidget(cover_panel)
         cover_layout.addStretch(1)
         self.tabs.addTab(self.cover_page, "默认封面")
-        self._set_cover_preview(default_cover_path)
 
         self.prefetch_page = QWidget()
         prefetch_layout = QVBoxLayout(self.prefetch_page)
@@ -364,28 +379,14 @@ class SettingsDialog(FramelessDialog):
         self.lyrics_page.viewport().setObjectName("LyricsSettingsViewport")
         self.lyrics_page.viewport().setAutoFillBackground(False)
         self.lyrics_page.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.lyrics_panel = LyricsSettingsPanel(
-            lyrics_manager,
-            tracks,
-            current_track_id,
-            kaomoji_dwell_ms,
-            lyrics_display_mode,
-            self.lyrics_page,
-        )
-        self.lyrics_panel.lyrics_changed.connect(self._on_lyrics_changed)
-        self.lyrics_page.setWidget(self.lyrics_panel)
         self.tabs.addTab(self.lyrics_page, "歌词")
-        self.appearance_page = AppearanceEditor(paths, motion_cover)
-        self.tabs.addTab(self.appearance_page, "壁纸与外观")
-        self.motion_page = MotionSettingsPage(motion_preferences or MotionPreferences(), motion_cover)
-        self.tabs.addTab(self.motion_page, "界面动效")
-
-        self.shortcut_page = QWidget()
-        shortcut_layout = QVBoxLayout(self.shortcut_page)
-        shortcut_layout.setContentsMargins(0, 12, 0, 4)
-        self.shortcut_editor = ShortcutEditor(shortcuts, self.shortcut_page)
-        shortcut_layout.addWidget(self.shortcut_editor)
-        self.tabs.addTab(self.shortcut_page, "快捷键")
+        self._appearance_tab = self._empty_tab("壁纸与外观")
+        self._motion_tab = self._empty_tab("界面动效")
+        self.shortcut_page = self._empty_tab("快捷键")
+        self.shortcut_page.layout().setContentsMargins(0, 12, 0, 4)
+        self.tabs.currentChanged.connect(self._load_tab)
+        self.about_page = AboutPage()
+        self.tabs.addTab(self.about_page, "关于")
         self.tabs.tabBar().hide()
         for index in range(self.tabs.count()):
             self.navigation.addItem(self.tabs.tabText(index))
@@ -405,29 +406,99 @@ class SettingsDialog(FramelessDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
-        self.shortcut_editor.changed.connect(self._update_apply_state)
         self._update_apply_state()
+
+    def _empty_tab(self, title: str) -> QWidget:
+        tab = QWidget()
+        QVBoxLayout(tab).setContentsMargins(0, 0, 0, 0)
+        self.tabs.addTab(tab, title)
+        return tab
+
+    def _load_tab(self, index: int) -> None:
+        page = self.tabs.widget(index)
+        if page is self.lyrics_page:
+            self.lyrics_panel
+        elif page is self._appearance_tab:
+            self.appearance_page
+        elif page is self._motion_tab:
+            self.motion_page
+        elif page is self.shortcut_page:
+            self.shortcut_editor
+        elif page is self.cover_page and self._default_cover_path is not None:
+            self._set_cover_preview(self._default_cover_path)
+            self._default_cover_path = None
+        elif page is self.cover_page and not self.cover_info.text():
+            self._set_cover_preview(None)
+
+    @cached_property
+    def lyrics_panel(self) -> LyricsSettingsPanel:
+        panel = LyricsSettingsPanel(
+            *self._lyrics_inputs, self._lyrics_dwell, self._lyrics_mode, self.lyrics_page,
+        )
+        panel.lyrics_changed.connect(self.lyrics_changed)
+        self.lyrics_page.setWidget(panel)
+        return panel
+
+    @cached_property
+    def appearance_page(self) -> AppearanceEditor:
+        editor = AppearanceEditor(self.paths, self._motion_cover)
+        self._replace_tab(self._appearance_tab, editor)
+        return editor
+
+    @cached_property
+    def motion_page(self) -> MotionSettingsPage:
+        editor = MotionSettingsPage(self._motion_preferences, self._motion_cover)
+        self._replace_tab(self._motion_tab, editor)
+        return editor
+
+    def _replace_tab(self, placeholder: QWidget, editor: QWidget) -> None:
+        index = self.tabs.indexOf(placeholder)
+        current = self.tabs.currentIndex()
+        title = self.tabs.tabText(index)
+        with QSignalBlocker(self.tabs):
+            self.tabs.removeTab(index)
+            self.tabs.insertTab(index, editor, title)
+            self.tabs.setCurrentIndex(current)
+        placeholder.deleteLater()
+
+    @cached_property
+    def shortcut_editor(self) -> ShortcutEditor:
+        editor = ShortcutEditor(self._shortcuts, self.shortcut_page)
+        self.shortcut_page.layout().addWidget(editor)
+        editor.changed.connect(self._update_apply_state)
+        return editor
+
+    def show_appearance(self) -> None:
+        self.tabs.setCurrentWidget(self.appearance_page)
+
+    def finish_appearance(self, *, apply: bool = False):
+        editor = self.__dict__.get("appearance_page")
+        if editor is not None:
+            editor.finish(apply=apply)
+            return editor.profiles.copy()
+        return None
+
+    def motion_values(self) -> MotionPreferences:
+        editor = self.__dict__.get("motion_page")
+        return editor.values() if editor is not None else self._motion_preferences
+
+    def _has_shortcut_conflicts(self) -> bool:
+        editor = self.__dict__.get("shortcut_editor")
+        return editor.has_conflicts() if editor is not None else self._initial_shortcut_conflicts
 
     def _update_apply_state(self) -> None:
         if self.ok_button is not None:
-            self.ok_button.setEnabled(not self.shortcut_editor.has_conflicts())
+            self.ok_button.setEnabled(not self._has_shortcut_conflicts())
 
     def accept(self) -> None:
-        if self.shortcut_editor.has_conflicts():
+        if self._has_shortcut_conflicts():
             self.tabs.setCurrentWidget(self.shortcut_page)
             return
-        if not self.lyrics_panel.commit_pending():
+        panel = self.__dict__.get("lyrics_panel")
+        if panel is not None and not panel.commit_pending():
             self.tabs.setCurrentWidget(self.lyrics_page)
             return
         super().accept()
-
-    def _on_lyrics_changed(self, _track_id: int) -> None:
-        """Propagate explicit save/import actions to the main window immediately."""
-
-        parent = self.parent()
-        callback = getattr(parent, "_on_lyrics_changed", None)
-        if callable(callback):
-            callback(_track_id)
 
     def values(
         self,
@@ -437,7 +508,7 @@ class SettingsDialog(FramelessDialog):
             int(self.font_size.value()),
             bool(self.wheel_checkbox.isChecked()),
             str(self.theme_combo.currentData() or "blue"),
-            self.shortcut_editor.bindings(),
+            self.shortcut_editor.bindings() if "shortcut_editor" in self.__dict__ else self._shortcuts,
             str(self.close_action_combo.currentData() or "exit"),
         )
 
@@ -445,16 +516,25 @@ class SettingsDialog(FramelessDialog):
         return int(self.prefetch_previous_spin.value()), int(self.prefetch_next_spin.value())
 
     def lyrics_values(self) -> int:
-        return self.lyrics_panel.dwell_ms()
+        panel = self.__dict__.get("lyrics_panel")
+        return panel.dwell_ms() if panel is not None else self._lyrics_dwell
 
     def lyrics_display_mode(self) -> str:
-        return self.lyrics_panel.display_mode()
+        panel = self.__dict__.get("lyrics_panel")
+        return panel.display_mode() if panel is not None else self._lyrics_mode
 
     def cover_source(self) -> str | None:
         return self._default_cover_source
 
     def _set_cover_preview(self, path: str | None) -> None:
-        pixmap = QPixmap(path) if path else QPixmap()
+        pixmap = QPixmap()
+        if path:
+            reader = QImageReader(path)
+            reader.setAutoTransform(True)
+            size = reader.size()
+            if size.isValid() and max(size.width(), size.height()) > 210:
+                reader.setScaledSize(size.scaled(210, 210, Qt.KeepAspectRatio))
+            pixmap = QPixmap.fromImage(reader.read())
         if pixmap.isNull():
             self.cover_preview.setPixmap(QPixmap())
             self.cover_preview.setText("暂无默认封面")

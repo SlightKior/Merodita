@@ -280,3 +280,38 @@ def test_wheel_and_click_lyrics_seek_the_real_player_position(tmp_path: Path) ->
         win.close()
         repo.close()
         app.processEvents()
+
+def test_browse_marker_timestamp_and_seek_button_in_every_layout() -> None:
+    app = _app()
+    for mode in ("compact", "standard", "listening", "immersive"):
+        view = _timed_view(mode)
+        view.resize(220, 420) if mode == "compact" else view.resize(1150, 650)
+        raw = "[offset:+250]\n[00:01.00]当前句\n[00:05.00]选中句\n[00:10.00]下一句"
+        view.set_content(
+            ResolvedLyrics(raw=raw, document=parse_lyrics(raw), offset_ms=500),
+            track_id=2, duration_ms=60_000,
+        )
+        view.set_position(2_000)
+        view.show()
+        app.processEvents()
+        seeks = []
+        view.seek_requested.connect(seeks.append)
+        try:
+            point = view._content_geometry()[1].center()
+            event = QWheelEvent(
+                point, QPointF(view.mapToGlobal(point.toPoint())), QPoint(), QPoint(0, -120),
+                Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False,
+            )
+            QApplication.sendEvent(view, event)
+            assert view.browse_button.isVisible()
+            assert view.browse_button.text() == "▶  00:05"
+            assert view._content_geometry()[1].contains(view.browse_button.geometry().center())
+            assert seeks == []
+            QTest.mouseClick(view.browse_button, Qt.LeftButton)
+            assert seeks == [5_750]
+            assert view._browse_index is None and not view.browse_button.isVisible()
+        finally:
+            view.stop_animation()
+            view.close()
+            view.deleteLater()
+            app.processEvents()

@@ -65,6 +65,7 @@ class FolderBrowser(FramelessDialog):
         self._by_path = {path_key(t.path): t for t in self._tracks if t.path}
         self._songs: list[Track] = []
         self._nodes: dict[tuple[str, str], QTreeWidgetItem] = {}
+        self.changed = False
         self.action = self.root = self.subdir = ""
         self.track_ids: list[int] = []
         self.files: list[str] = []
@@ -294,6 +295,7 @@ class FolderBrowser(FramelessDialog):
             return
         try:
             self.root = self.store.add(path)
+            self.changed = True
         except (OSError, ValueError) as exc:
             AppMessageBox.warning(self, "无法添加文件夹", str(exc))
             return
@@ -312,6 +314,7 @@ class FolderBrowser(FramelessDialog):
             return
         try:
             self.store.remove(self.root)
+            self.changed = True
         except (OSError, ValueError) as exc:
             AppMessageBox.warning(self, "无法移除文件夹", str(exc))
             return
@@ -348,6 +351,7 @@ class FolderBrowser(FramelessDialog):
         update = self.store.include if self.hidden_mode.isChecked() else self.store.exclude
         try:
             update(self.root, [t.path for t in selected])
+            self.changed = True
         except (OSError, ValueError) as exc:
             AppMessageBox.warning(self, "无法保存显示设置", str(exc))
             return

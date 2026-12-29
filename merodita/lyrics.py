@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from os import scandir
 import unicodedata
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -337,13 +338,11 @@ def find_sidecar_lrc(path: Path | str) -> Path | None:
     if direct.is_file():
         return direct
     try:
-        for candidate in source.parent.iterdir():
-            if (
-                candidate.is_file()
-                and candidate.suffix.casefold() == ".lrc"
-                and candidate.stem.casefold() == source.stem.casefold()
-            ):
-                return candidate
+        name = direct.name.casefold()
+        with scandir(source.parent) as entries:
+            for candidate in entries:
+                if candidate.name.casefold() == name and candidate.is_file():
+                    return Path(candidate.path)
     except OSError:
         pass
     return None

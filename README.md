@@ -3,26 +3,24 @@
 <p align="center">用一副耳机，在同一首歌里听出不同耳机的调音差异。</p>
 
 <p align="center">
-  <strong>4.6.0 Ambitus</strong> · Windows 10 / 11 x64<br>
-  <a href="https://github.com/SlightKior/Merodita/releases/tag/v4.6.0"><strong>下载 4.6.0</strong></a>　·　
+  <strong>4.7.0 Propinquitās</strong> · Windows 10 / 11 x64<br>
+  <a href="https://github.com/SlightKior/Merodita/releases/tag/v4.7.0"><strong>下载 4.7.0</strong></a>　·　
   <a href="USER_GUIDE.txt">使用指南</a>
 </p>
 
 <!-- 每次发布时替换 docs/screenshots/ 中的同名图片。仅最新版展示截图，历史版本保留文字介绍。 -->
 
-![Merodita 4.6.0 环境声场景库与多层混音器](docs/screenshots/ambient-light.png)
+![Merodita 4.7.0 聆听布局中的选中歌词与时间跳转按钮](docs/screenshots/lyrics-browse-470.png)
 
 Merodita 是一款支持离线使用的 Windows 本地音乐播放器。选择正在佩戴的耳机和想试听的型号，它会根据两条频响曲线的差异对音乐做补偿。播放时点击 **A/B 原声**，就能在同一段音乐里对比人声、低频和高频的变化。
 
-## 4.6.0 Ambitus
+## 4.7.0 Propinquitās
 
-打开 **插件 → 环境声**，从雨夜、海岸、炉火等九类场景中选一套搭配。内置 36 套预设和 31 种原创合成声源。每套可混合最多 6 层，逐层调节音量、声像、静音和独听，也可以加入自己的录音。
+- **浏览歌词。** 滚轮移动选中行，时间标显示该句位置。点击时间标或按 Enter 跳转，停止浏览后自动回到正在播放的歌词。
+- **滚动和切页。** 鼠标滚轮连转时连续推进，反向时立即改向。触控板使用像素滚动。设置按需加载，未变更的选项在应用时跳过重复刷新。
+- **设置 → 关于。** 查看当前版本、手动检查 GitHub 更新，或打开项目主页。
 
-![环境声暗色界面中的夜行列车预设](docs/screenshots/ambient-dark.png)
-
-环境声支持跟随音乐和独立播放。试听时可实时调整草稿，确认后点击 **应用**。用 **另存搭配** 保留自己的组合，也可导出搭配包。定时结束前渐弱，音乐可继续播放。
-
-[声源与授权清单](docs/AMBIENT_SOURCES.md) · [版本与验证说明](docs/RELEASE_4.6.0.md)
+[版本说明与性能测量](docs/RELEASE_4.7.0.md)
 
 ## 第一次试听
 
@@ -158,7 +156,7 @@ foreach ($mode in 'onedir', 'onefile') {
 }
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
 if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
-Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.6.0.exe
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.7.0.exe
 Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 
@@ -194,6 +192,7 @@ docs/RELEASE_4.2.0.md 4.2.0 发布说明、移动文件修复与验证
 docs/RELEASE_4.3.0.md 4.3.0 发布说明与验证
 docs/RELEASE_4.4.0.md 4.4.0 发布说明与验证
 docs/RELEASE_4.6.0.md 4.6.0 Ambitus 功能、操作、测试与证据
+docs/RELEASE_4.7.0.md 4.7.0 Propinquitās 歌词、滚动、切页与验证
 docs/AMBIENT_SOURCES.md 环境声来源、授权、配方与客观验证
 docs/AMBIENT_460_BENCHMARK.json 六层满载30分钟等效基准原始数据
 docs/RELEASE_3.4.1.md 3.4.1 发布说明
@@ -205,6 +204,17 @@ LICENSES/               第三方许可证全文
 </details>
 
 ## 历史版本
+
+<details>
+<summary>4.6.0 Ambitus</summary>
+
+打开 **插件 → 环境声**，从雨夜、海岸、炉火等九类场景中选一套搭配。内置 36 套预设和 31 种原创合成声源。每套可混合最多 6 层，逐层调节音量、声像、静音和独听，也可以加入自己的录音。
+
+环境声支持跟随音乐和独立播放。试听时可实时调整草稿，确认后点击 **应用**。用 **另存搭配** 保留自己的组合，也可导出搭配包。定时结束前渐弱，音乐可继续播放。
+
+[声源与授权清单](docs/AMBIENT_SOURCES.md) · [版本与验证说明](docs/RELEASE_4.6.0.md)
+
+</details>
 
 <details>
 <summary>4.5.1 Beaute</summary>

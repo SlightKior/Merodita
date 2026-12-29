@@ -121,14 +121,16 @@ from .shortcuts import (
     ShortcutManager,
     format_keys,
     load_shortcut_bindings,
+    normalize_sequence,
     save_shortcut_bindings,
 )
 from .input_guard import (
     SETTINGS_KEY as WHEEL_SETTING_KEY,
+    set_smooth_scroll_enabled,
     set_wheel_changes_enabled,
     wheel_changes_enabled,
 )
-from .theme import COLORS, apply_ui_theme, load_ui_font, load_ui_theme, style_combo_popup
+from .theme import COLORS, apply_ui_theme, load_ui_font, load_ui_style, load_ui_theme, style_combo_popup
 from .widgets import (
     ElidedLabel,
     FavoriteHeartButton,
@@ -2213,7 +2215,7 @@ class MainWindow(QMainWindow):
         if dialog is None:
             return
         if page == "settings":
-            dialog.appearance_page.finish()
+            dialog.finish_appearance()
         dialog.blockSignals(True)
         self.content_stack.removeWidget(dialog)
         dialog.hide()
@@ -2224,8 +2226,7 @@ class MainWindow(QMainWindow):
         if page == "playlists" and getattr(dialog, "changed", False):
             self._load_playlists(initial=False)
             self._rebuild_track_list()
-        elif page == "folders":
-            self._all_tracks = self.repository.list_tracks()
+        elif page == "folders" and dialog.changed:
             if self._folder_root and self._folder_root not in self._folders.roots():
                 self._select_folder()
             self._load_playlists(initial=False)
@@ -2246,11 +2247,9 @@ class MainWindow(QMainWindow):
         if page not in {"player", "plugins", "settings", "library", "playlists", "folders"}:
             return
         previous = self._current_page
-        if page != previous:
-            self._discard_embedded_page(previous)
-            if previous == "plugins":
-                self.plugin_workspace.device_page.stop_compare(emit=True)
-                self.plugin_workspace.on_leave()
+        if page != previous and previous == "plugins":
+            self.plugin_workspace.device_page.stop_compare(emit=True)
+            self.plugin_workspace.on_leave()
         self.queue_panel.hide()
         self._show_queue_button(page == "player" and self.listen_button.isChecked())
         self._current_page = page
@@ -2278,6 +2277,10 @@ class MainWindow(QMainWindow):
         }[page]
         if target is not None:
             self.content_stack.setCurrentWidget(target)
+        if page != previous:
+            # Selecting the destination first avoids exposing and laying out
+            # the stack's fallback page while removing an embedded dialog.
+            self._discard_embedded_page(previous)
         if page == "plugins":
             self.plugin_workspace.set_audio_fx(self._audio_fx)
             self.plugin_workspace.on_enter()
@@ -3676,6 +3679,7 @@ class MainWindow(QMainWindow):
 
     def _apply_motion_preferences(self) -> None:
         prefs = self._motion_preferences
+        set_smooth_scroll_enabled(prefs.enabled)
         for button in (self.play_button, self.immersive_page.play_button):
             button.set_feedback_enabled(prefs.enabled and prefs.play)
         if not (prefs.enabled and prefs.track_fade):
@@ -4276,7 +4280,7 @@ class MainWindow(QMainWindow):
     def _listening_settings(self):
         self._open_settings()
         dialog = self._embedded_pages["settings"]
-        dialog.tabs.setCurrentWidget(dialog.appearance_page)
+        dialog.show_appearance()
 
     def _open_settings(self) -> None:
         self._hide_track_preview()
@@ -4306,6 +4310,7 @@ class MainWindow(QMainWindow):
             motion_preferences=self._motion_preferences,
             motion_cover=self.album_tile.card.cover_pixmap(),
         )
+        dialog.lyrics_changed.connect(self._on_lyrics_changed)
         dialog.accepted.connect(lambda dialog=dialog: self._apply_settings_dialog(dialog))
         dialog.rejected.connect(lambda dialog=dialog: self._close_embedded_page("settings", dialog))
         self._install_embedded_page("settings", dialog)
@@ -4316,81 +4321,103 @@ class MainWindow(QMainWindow):
             self._show_page("player")
 
     def _apply_settings_dialog(self, dialog: SettingsDialog) -> None:
-        self._cancel_cover_motion()
-        editor = dialog.appearance_page
-        editor.finish(apply=True)
-        save_profiles(self.settings, editor.profiles)
-        self.page_profiles = editor.profiles.copy()
-        self.appearance = self.page_profiles.pop("default")
-        self._motion_preferences = dialog.motion_page.values()
-        self._motion_preferences.save(self.settings)
-        self._apply_motion_preferences()
         family, size, wheel_enabled, theme, shortcuts, close_action = dialog.values()
         style = dialog.style_combo.currentData()
-        self.settings.setValue("ui/style", style)
-        self.settings.setValue("ui/font_family", family)
-        self.settings.setValue("ui/font_size", int(size))
-        self.settings.setValue(WHEEL_SETTING_KEY, bool(wheel_enabled))
-        self.settings.setValue("ui/theme", theme)
-        self.settings.setValue(
-            "ui/close_action", close_action if close_action in {"exit", "tray"} else "exit"
+        old_family, old_size = load_ui_font(self.paths.settings_path)
+        theme_changed = (family, size, theme, style) != (
+            old_family, old_size, load_ui_theme(self.paths.settings_path),
+            load_ui_style(self.paths.settings_path),
         )
-        self._close_action = (
-            close_action if close_action in {"exit", "tray"} else "exit"
-        )
-        self.settings.sync()
-        self._apply_close_action()
-        save_shortcut_bindings(self.paths.settings_path, shortcuts)
-        self._shortcut_bindings = shortcuts
-        self._shortcut_manager.set_bindings(shortcuts)
-        self._refresh_shortcut_tooltips()
-        app = QApplication.instance()
-        if app is not None:
-            apply_ui_theme(app, family, size, theme, style)
-        self._ui_font_size = size
-        self.topbar.setFixedHeight(self._topbar_height())
-        self._sync_interface_style()
-        self._apply_appearance()
-        self._refresh_transport_icons()
-        self._update_stage()
-        self._rebuild_track_list()
-        set_wheel_changes_enabled(wheel_enabled)
-        balance, left_trim, right_trim = dialog.channel_values()
-        self._apply_channel_settings(balance, left_trim, right_trim)
+
+        profiles = dialog.finish_appearance(apply=True)
+        appearance_changed = profiles is not None and profiles != {
+            "default": self.appearance, **self.page_profiles,
+        }
+        if appearance_changed:
+            save_profiles(self.settings, profiles)
+            self.appearance = profiles.pop("default")
+            self.page_profiles = profiles
+
+        motion = dialog.motion_values()
+        motion_changed = motion != self._motion_preferences
+        if motion_changed:
+            self._motion_preferences = motion
+            motion.save(self.settings)
+            self._apply_motion_preferences()
+
+        if theme_changed:
+            self.settings.setValue("ui/style", style)
+            self.settings.setValue("ui/font_family", family)
+            self.settings.setValue("ui/font_size", int(size))
+            self.settings.setValue("ui/theme", theme)
+            app = QApplication.instance()
+            if app is not None:
+                apply_ui_theme(app, family, size, theme, style)
+            self._ui_font_size = size
+            self.topbar.setFixedHeight(self._topbar_height())
+            self._sync_interface_style()
+            self._refresh_transport_icons()
+            self._update_stage()
+            if size != old_size:
+                row_hint = QSize(0, self._track_row_height())
+                for row in range(self.track_list.count()):
+                    self.track_list.item(row).setSizeHint(row_hint)
+        if theme_changed or appearance_changed or motion_changed:
+            self._apply_appearance()
+
+        if close_action != self._close_action:
+            self._close_action = close_action
+            self.settings.setValue("ui/close_action", close_action)
+            self._apply_close_action()
+        if wheel_enabled != wheel_changes_enabled():
+            self.settings.setValue(WHEEL_SETTING_KEY, wheel_enabled)
+            set_wheel_changes_enabled(wheel_enabled)
+        old_shortcuts = {
+            action: [normalize_sequence(key) for key in keys]
+            for action, keys in self._shortcut_bindings.items()
+        }
+        if shortcuts != old_shortcuts:
+            save_shortcut_bindings(self.paths.settings_path, shortcuts)
+            self._shortcut_bindings = shortcuts
+            self._shortcut_manager.set_bindings(shortcuts)
+            self._refresh_shortcut_tooltips()
+
+        channel = dialog.channel_values()
+        if channel != (self._audio_fx.balance, self._audio_fx.left_trim_db, self._audio_fx.right_trim_db):
+            self._apply_channel_settings(*channel)
+
         cover_source = dialog.cover_source()
         if cover_source:
             try:
                 self._default_cover_path = set_default_cover(self.paths, cover_source)
-                self._rebuild_track_list()
+                self.track_list.itemDelegate().thumbnails.reset(self._default_cover_path)
+                self.track_list.viewport().update()
                 self._update_stage()
+                self._reload_lyrics()
             except Exception as exc:  # noqa: BLE001
                 QMessageBox.warning(self, "默认封面", f"无法使用这张图片：{exc}")
-        prefetch_previous, prefetch_next = dialog.prefetch_values()
-        self._prefetch_previous = max(0, min(3, prefetch_previous))
-        self._prefetch_next = max(0, min(3, prefetch_next))
-        self.settings.setValue("audio/prefetch_previous", self._prefetch_previous)
-        self.settings.setValue("audio/prefetch_next", self._prefetch_next)
+
+        previous, next_count = dialog.prefetch_values()
+        if (previous, next_count) != (self._prefetch_previous, self._prefetch_next):
+            self._prefetch_previous = previous
+            self._prefetch_next = next_count
+            self.settings.setValue("audio/prefetch_previous", previous)
+            self.settings.setValue("audio/prefetch_next", next_count)
+            while len(self._prefetch_cache) > self._prefetch_capacity():
+                self._prefetch_cache.popitem(last=False)
+            self._schedule_prefetch()
+
+        dwell = dialog.lyrics_values()
+        if dwell != self._lyrics_dwell_ms:
+            self._lyrics_dwell_ms = dwell
+            self.settings.setValue("lyrics/kaomoji_dwell_ms", dwell)
+            for view in self._lyrics_views():
+                view.set_kaomoji_dwell(dwell)
+        mode = dialog.lyrics_display_mode()
+        if mode != self._lyrics_mode:
+            self._lyrics_mode = mode
+            self.settings.setValue("lyrics/display_mode", mode)
         self.settings.sync()
-        while len(self._prefetch_cache) > self._prefetch_capacity():
-            self._prefetch_cache.popitem(last=False)
-        self._schedule_prefetch()
-        dwell_ms = dialog.lyrics_values()
-        self._lyrics_dwell_ms = max(
-            KAOMOJI_DWELL_MIN_MS, min(KAOMOJI_DWELL_MAX_MS, int(dwell_ms))
-        )
-        self.settings.setValue("lyrics/kaomoji_dwell_ms", self._lyrics_dwell_ms)
-        requested_mode = dialog.lyrics_display_mode()
-        self._lyrics_mode = (
-            requested_mode
-            if requested_mode in {"compact", "standard", "immersive"}
-            else "compact"
-        )
-        self.settings.setValue("lyrics/display_mode", self._lyrics_mode)
-        self.settings.sync()
-        for view in self._lyrics_views():
-            view.set_kaomoji_dwell(self._lyrics_dwell_ms)
-        self._reload_lyrics()
-        self.update()
         self._set_status("设置已应用")
         self._show_page("player")
 
@@ -4502,8 +4529,13 @@ class MainWindow(QMainWindow):
                 self.search_edit.clear()
                 self._search_timer.stop()
                 self._select_folder(root, subdir)
-            self._load_playlists(initial=False)
-            self._rebuild_track_list()
+                dialog.changed = True
+            if dialog.changed:
+                if self._folder_root and self._folder_root not in self._folders.roots():
+                    self._select_folder()
+                self._load_playlists(initial=False)
+                self._rebuild_track_list()
+                dialog.changed = False
             self._browser_playback(action, track_ids)
             self._show_page("player")
             return
@@ -4515,6 +4547,8 @@ class MainWindow(QMainWindow):
         if self._resources_closed:
             return
         self._all_tracks = self.repository.list_tracks()
+        self._load_playlists(initial=False)
+        self._rebuild_track_list()
         self._set_status(job.summary())
         if job.errors or job.failure:
             QMessageBox.warning(self, "文件夹更新", "\n".join([job.summary(), *job.errors]))
@@ -5034,7 +5068,7 @@ class MainWindow(QMainWindow):
             return
         self._resources_closed = True
         if "settings" in self._embedded_pages:
-            self._embedded_pages["settings"].appearance_page.finish()
+            self._embedded_pages["settings"].finish_appearance()
         self.wallpaper.release()
         self._cancel_cover_motion()
         self._hide_track_preview()
