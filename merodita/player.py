@@ -128,8 +128,11 @@ def find_output_device(device_index: int | None) -> OutputDevice | None:
 
 
 class PlaybackEngine:
-    def __init__(self) -> None:
+    def __init__(self, ambient=None) -> None:
         self._lock = threading.RLock()
+        # AmbientAudioEngine is optional so the engine remains usable in the
+        # existing unit tests and in any embedding that has no ambience.
+        self._ambient = ambient
         self._processed: np.ndarray | None = None
         self._dry: np.ndarray | None = None
         self._rate = 48000
@@ -210,7 +213,16 @@ class PlaybackEngine:
         device: int | None,
     ) -> None:
         with self._lock:
-            self._close_stream_locked()
+            keep_stream = bool(
+                self._ambient is not None
+                and self._ambient.requesting
+                and self._stream is not None
+                and self._stream.active
+                and self._device == device
+                and int(self._rate) == int(sample_rate)
+            )
+            if not keep_stream:
+                self._close_stream_locked()
             self._processed = np.ascontiguousarray(processed, dtype=np.float32)
             self._dry = np.ascontiguousarray(dry, dtype=np.float32)
             self._rate = int(sample_rate)
@@ -377,7 +389,10 @@ class PlaybackEngine:
 
     def clear(self) -> None:
         with self._lock:
-            self._close_stream_locked()
+            # An independent or preview ambience still needs the shared output
+            # stream while the music buffers are absent/changing.
+            if self._ambient is None or not self._ambient.requesting:
+                self._close_stream_locked()
             self._processed = None
             self._dry = None
             self._position = 0
@@ -402,6 +417,34 @@ class PlaybackEngine:
     def set_volume(self, volume: float) -> None:
         with self._lock:
             self._volume = max(0.0, min(1.0, float(volume)))
+
+    def set_ambient(
+        self,
+        mix,
+        *,
+        rate: int | None = None,
+        follow: bool = False,
+        open_output: bool = False,
+    ) -> None:
+        """Configure the shared-stream ambient bus without touching music.
+
+        ``mix=None`` fades the bus out.  With no prepared music buffers the
+        engine adopts the device's sample rate so independent ambience can
+        open the output stream on its own.
+        """
+
+        if self._ambient is None:
+            return
+        with self._lock:
+            if rate is not None and not self.ready:
+                self._rate = max(8000, min(192000, int(rate)))
+            self._ambient.set_mix(mix, rate=int(self._rate), follow=bool(follow))
+            if open_output and mix is not None and self._stream is None:
+                self._open_stream_locked()
+
+    @property
+    def ambient_requesting(self) -> bool:
+        return bool(self._ambient is not None and self._ambient.requesting)
 
     def seek_ms(self, position_ms: int) -> None:
         with self._lock:
@@ -507,92 +550,104 @@ class PlaybackEngine:
                 pass
 
     def _callback(self, outdata, frames, time_info, status) -> None:
-        # 回调里只做读取和线性混音，不做卷积和磁盘操作。
+        # 回调里只读取已渲染的帧、推进轻量环境声混音；不做卷积和磁盘操作。
         try:
             with self._lock:
                 outdata.fill(0)
-                if not self._playing or self._processed is None or self._dry is None:
-                    return
-                total = int(self._processed.shape[0])
-                position = int(self._position)
-                if position >= total:
-                    self._playing = False
-                    self._finished = True
-                    return
+                music_played = False
+                if self._playing and self._processed is not None and self._dry is not None:
+                    total = int(self._processed.shape[0])
+                    position = int(self._position)
+                    if position >= total:
+                        self._playing = False
+                        self._finished = True
+                    else:
+                        available = min(int(frames), total - position)
+                        processed = self._processed[position : position + available]
+                        dry = self._dry[position : position + available]
+                        if self._preview_processed is not None:
+                            if (
+                                self._preview_start <= position
+                                and position + available <= self._preview_end
+                            ):
+                                offset = position - self._preview_start
+                                processed = self._preview_processed[
+                                    offset : offset + available
+                                ]
+                                dry = self._preview_dry[offset : offset + available]  # type: ignore[index]
+                            elif position >= self._preview_end:
+                                # The final full result has not arrived in time (for
+                                # example after a device stall): return to the still
+                                # valid previous complete buffer instead of silencing.
+                                self._preview_processed = None
+                                self._preview_dry = None
+                                self._preview_start = 0
+                                self._preview_end = 0
 
-                available = min(int(frames), total - position)
-                processed = self._processed[position : position + available]
-                dry = self._dry[position : position + available]
-                if self._preview_processed is not None:
-                    if (
-                        self._preview_start <= position
-                        and position + available <= self._preview_end
-                    ):
-                        offset = position - self._preview_start
-                        processed = self._preview_processed[
-                            offset : offset + available
-                        ]
-                        dry = self._preview_dry[offset : offset + available]  # type: ignore[index]
-                    elif position >= self._preview_end:
-                        # The final full result has not arrived in time (for
-                        # example after a device stall): return to the still
-                        # valid previous complete buffer instead of silencing.
-                        self._preview_processed = None
-                        self._preview_dry = None
-                        self._preview_start = 0
-                        self._preview_end = 0
+                        target_mix = float(self._ab_target)
+                        fade_frames = max(1, int(self._rate * 0.025))
+                        start_mix = self._ab_mix
+                        if target_mix > start_mix:
+                            end_mix = min(1.0, start_mix + frames / fade_frames)
+                        elif target_mix < start_mix:
+                            end_mix = max(0.0, start_mix - frames / fade_frames)
+                        else:
+                            end_mix = target_mix
 
-                target_mix = float(self._ab_target)
-                fade_frames = max(1, int(self._rate * 0.025))
-                start_mix = self._ab_mix
-                if target_mix > start_mix:
-                    end_mix = min(1.0, start_mix + frames / fade_frames)
-                elif target_mix < start_mix:
-                    end_mix = max(0.0, start_mix - frames / fade_frames)
-                else:
-                    end_mix = target_mix
+                        if start_mix <= 0.0 and end_mix <= 0.0:
+                            outdata[:available] = processed
+                        elif start_mix >= 1.0 and end_mix >= 1.0:
+                            outdata[:available] = dry
+                        else:
+                            weights = np.linspace(start_mix, end_mix, available, endpoint=False, dtype=np.float32)
+                            weights = weights[:, None]
+                            outdata[:available] = processed * (1.0 - weights) + dry * weights
+                        self._ab_mix = end_mix
 
-                if start_mix <= 0.0 and end_mix <= 0.0:
-                    outdata[:available] = processed
-                elif start_mix >= 1.0 and end_mix >= 1.0:
-                    outdata[:available] = dry
-                else:
-                    weights = np.linspace(start_mix, end_mix, available, endpoint=False, dtype=np.float32)
-                    weights = weights[:, None]
-                    outdata[:available] = processed * (1.0 - weights) + dry * weights
-                self._ab_mix = end_mix
+                        # Smoothly crossfade from the old rendered result to the new
+                        # one after a background audio update.  The old and new
+                        # buffers describe the same absolute playback position here.
+                        if self._fade_previous is not None:
+                            fade_count = min(available, len(self._fade_previous) - self._fade_index)
+                            if fade_count > 0:
+                                weight = (
+                                    np.arange(1, fade_count + 1, dtype=np.float32)
+                                    / float(len(self._fade_previous))
+                                )
+                                old = self._fade_previous[
+                                    self._fade_index : self._fade_index + fade_count
+                                ]
+                                outdata[:fade_count] = (
+                                    old * (1.0 - weight[:, None])
+                                    + outdata[:fade_count] * weight[:, None]
+                                )
+                                self._fade_index += fade_count
+                            if self._fade_index >= len(self._fade_previous):
+                                self._fade_previous = None
+                                self._fade_index = 0
 
-                # Smoothly crossfade from the old rendered result to the new
-                # one after a background audio update.  The old and new
-                # buffers describe the same absolute playback position here.
-                if self._fade_previous is not None:
-                    fade_count = min(available, len(self._fade_previous) - self._fade_index)
-                    if fade_count > 0:
-                        weight = (
-                            np.arange(1, fade_count + 1, dtype=np.float32)
-                            / float(len(self._fade_previous))
+                        self._position = position + available
+                        if available < frames:
+                            self._position = total
+                            self._playing = False
+                            self._finished = True
+                        music_played = True
+
+                ambient_added = False
+                if self._ambient is not None:
+                    try:
+                        ambient_added = bool(
+                            self._ambient.render(
+                                outdata[:frames], music_playing=music_played
+                            )
                         )
-                        old = self._fade_previous[
-                            self._fade_index : self._fade_index + fade_count
-                        ]
-                        outdata[:fade_count] = (
-                            old * (1.0 - weight[:, None])
-                            + outdata[:fade_count] * weight[:, None]
-                        )
-                        self._fade_index += fade_count
-                    if self._fade_index >= len(self._fade_previous):
-                        self._fade_previous = None
-                        self._fade_index = 0
-
-                if self._volume != 1.0:
-                    np.multiply(outdata, self._volume, out=outdata)
-                np.clip(outdata, -1.0, 1.0, out=outdata)
-
-                self._position = position + available
-                if available < frames:
-                    self._position = total
-                    self._playing = False
-                    self._finished = True
+                    except Exception as exc:
+                        # Broken ambience must never interrupt the music stream.
+                        self._last_error = f"环境声：{exc}"
+                if music_played or ambient_added:
+                    if self._volume != 1.0:
+                        np.multiply(outdata, self._volume, out=outdata)
+                    np.clip(outdata, -1.0, 1.0, out=outdata)
         except Exception as exc:  # 不让回调异常打断 PortAudio
             try:
                 outdata.fill(0)

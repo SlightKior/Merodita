@@ -3,7 +3,8 @@
 本地耳机频响模拟播放器。
 """
 
-__version__ = "4.5.1"
+__version__ = "4.6.0"
+CODENAME = "Ambitus"
 APP_NAME = "Merodita 云试听"
 APP_FOLDER = "Merodita"
 APP_USER_MODEL_ID = "Merodita.CloudAudition"

@@ -1,0 +1,994 @@
+{
+  "schema": 1,
+  "sources": [
+    {
+      "id": "rain",
+      "name": "细雨",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "glass",
+      "name": "雨敲玻璃",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "thunder",
+      "name": "远雷",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 45,
+      "interval_max_s": 130,
+      "variants": 3
+    },
+    {
+      "id": "city",
+      "name": "远处车流",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "wave",
+      "name": "海浪",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "wind",
+      "name": "轻风",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "gull",
+      "name": "海鸥",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 35,
+      "interval_max_s": 100,
+      "variants": 3
+    },
+    {
+      "id": "sand",
+      "name": "潮水退沙",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "stream",
+      "name": "溪水",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "leaves",
+      "name": "树叶",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "bird",
+      "name": "林鸟",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 12,
+      "interval_max_s": 50,
+      "variants": 3
+    },
+    {
+      "id": "bamboo",
+      "name": "竹林风",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "fire",
+      "name": "炉火",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "crackle",
+      "name": "木柴爆裂",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 3,
+      "interval_max_s": 12,
+      "variants": 3
+    },
+    {
+      "id": "room",
+      "name": "室内底声",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "page",
+      "name": "翻书",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 25,
+      "interval_max_s": 85,
+      "variants": 3
+    },
+    {
+      "id": "cafe",
+      "name": "咖啡馆人声",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "cup",
+      "name": "杯碟",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 18,
+      "interval_max_s": 65,
+      "variants": 3
+    },
+    {
+      "id": "keys",
+      "name": "键盘",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 8,
+      "interval_max_s": 35,
+      "variants": 3
+    },
+    {
+      "id": "train",
+      "name": "铁轨节奏",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "carriage",
+      "name": "车厢低鸣",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "tunnel",
+      "name": "隧道风",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 65,
+      "interval_max_s": 180,
+      "variants": 3
+    },
+    {
+      "id": "insect",
+      "name": "夏虫",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "frog",
+      "name": "蛙鸣",
+      "kind": "event",
+      "builtin": true,
+      "interval_min_s": 9,
+      "interval_max_s": 35,
+      "variants": 3
+    },
+    {
+      "id": "lake",
+      "name": "湖水",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "snow",
+      "name": "落雪",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "pine",
+      "name": "松林风",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "blizzard",
+      "name": "风雪",
+      "kind": "loop",
+      "builtin": true
+    },
+    {
+      "id": "white",
+      "name": "白噪声",
+      "kind": "noise",
+      "builtin": true,
+      "procedural": true
+    },
+    {
+      "id": "pink",
+      "name": "粉噪声",
+      "kind": "noise",
+      "builtin": true,
+      "procedural": true
+    },
+    {
+      "id": "brown",
+      "name": "棕噪声",
+      "kind": "noise",
+      "builtin": true,
+      "procedural": true
+    }
+  ],
+  "categories": [
+    {
+      "name": "雨夜",
+      "rect": [
+        3,
+        3,
+        506,
+        335
+      ]
+    },
+    {
+      "name": "海岸",
+      "rect": [
+        515,
+        3,
+        506,
+        335
+      ]
+    },
+    {
+      "name": "林间",
+      "rect": [
+        1027,
+        3,
+        506,
+        335
+      ]
+    },
+    {
+      "name": "炉火",
+      "rect": [
+        3,
+        345,
+        506,
+        335
+      ]
+    },
+    {
+      "name": "日常",
+      "rect": [
+        515,
+        345,
+        506,
+        335
+      ]
+    },
+    {
+      "name": "旅途",
+      "rect": [
+        1027,
+        345,
+        506,
+        335
+      ]
+    },
+    {
+      "name": "夏夜",
+      "rect": [
+        3,
+        686,
+        506,
+        335
+      ]
+    },
+    {
+      "name": "初雪",
+      "rect": [
+        515,
+        686,
+        506,
+        335
+      ]
+    },
+    {
+      "name": "专注",
+      "rect": [
+        1027,
+        686,
+        506,
+        335
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "id": "amb_101",
+      "name": "雨落窗前",
+      "art": 0,
+      "master": 18,
+      "layers": [
+        {
+          "source": "rain",
+          "level": 48
+        },
+        {
+          "source": "glass",
+          "level": 28
+        },
+        {
+          "source": "thunder",
+          "level": 12
+        }
+      ]
+    },
+    {
+      "id": "amb_102",
+      "name": "午夜高架",
+      "art": 0,
+      "master": 18,
+      "layers": [
+        {
+          "source": "city",
+          "level": 42
+        },
+        {
+          "source": "rain",
+          "level": 38
+        },
+        {
+          "source": "wind",
+          "level": 12
+        }
+      ]
+    },
+    {
+      "id": "amb_103",
+      "name": "檐下听雷",
+      "art": 0,
+      "master": 18,
+      "layers": [
+        {
+          "source": "rain",
+          "level": 54
+        },
+        {
+          "source": "thunder",
+          "level": 24
+        },
+        {
+          "source": "leaves",
+          "level": 20
+        }
+      ]
+    },
+    {
+      "id": "amb_104",
+      "name": "玻璃上的雨",
+      "art": 0,
+      "master": 18,
+      "layers": [
+        {
+          "source": "glass",
+          "level": 52
+        },
+        {
+          "source": "room",
+          "level": 15
+        },
+        {
+          "source": "rain",
+          "level": 28
+        }
+      ]
+    },
+    {
+      "id": "amb_201",
+      "name": "潮汐来信",
+      "art": 1,
+      "master": 18,
+      "layers": [
+        {
+          "source": "wave",
+          "level": 55
+        },
+        {
+          "source": "sand",
+          "level": 26
+        },
+        {
+          "source": "wind",
+          "level": 18
+        }
+      ]
+    },
+    {
+      "id": "amb_202",
+      "name": "白沙清晨",
+      "art": 1,
+      "master": 18,
+      "layers": [
+        {
+          "source": "sand",
+          "level": 42
+        },
+        {
+          "source": "wave",
+          "level": 32
+        },
+        {
+          "source": "gull",
+          "level": 12
+        }
+      ]
+    },
+    {
+      "id": "amb_203",
+      "name": "礁石与风",
+      "art": 1,
+      "master": 18,
+      "layers": [
+        {
+          "source": "wind",
+          "level": 39
+        },
+        {
+          "source": "wave",
+          "level": 56
+        }
+      ]
+    },
+    {
+      "id": "amb_204",
+      "name": "远海入眠",
+      "art": 1,
+      "master": 18,
+      "layers": [
+        {
+          "source": "wave",
+          "level": 35
+        },
+        {
+          "source": "brown",
+          "level": 24
+        }
+      ]
+    },
+    {
+      "id": "amb_301",
+      "name": "林间小溪",
+      "art": 2,
+      "master": 18,
+      "layers": [
+        {
+          "source": "stream",
+          "level": 52
+        },
+        {
+          "source": "leaves",
+          "level": 24
+        },
+        {
+          "source": "bird",
+          "level": 14
+        }
+      ]
+    },
+    {
+      "id": "amb_302",
+      "name": "清晨竹林",
+      "art": 2,
+      "master": 18,
+      "layers": [
+        {
+          "source": "bamboo",
+          "level": 38
+        },
+        {
+          "source": "bird",
+          "level": 18
+        },
+        {
+          "source": "wind",
+          "level": 24
+        }
+      ]
+    },
+    {
+      "id": "amb_303",
+      "name": "雨后山径",
+      "art": 2,
+      "master": 18,
+      "layers": [
+        {
+          "source": "leaves",
+          "level": 42
+        },
+        {
+          "source": "rain",
+          "level": 24
+        },
+        {
+          "source": "stream",
+          "level": 18
+        }
+      ]
+    },
+    {
+      "id": "amb_304",
+      "name": "溪谷午后",
+      "art": 2,
+      "master": 18,
+      "layers": [
+        {
+          "source": "stream",
+          "level": 45
+        },
+        {
+          "source": "bamboo",
+          "level": 31
+        },
+        {
+          "source": "insect",
+          "level": 12
+        }
+      ]
+    },
+    {
+      "id": "amb_401",
+      "name": "壁炉余温",
+      "art": 3,
+      "master": 18,
+      "layers": [
+        {
+          "source": "fire",
+          "level": 48
+        },
+        {
+          "source": "crackle",
+          "level": 22
+        },
+        {
+          "source": "room",
+          "level": 18
+        }
+      ]
+    },
+    {
+      "id": "amb_402",
+      "name": "暖炉夜读",
+      "art": 3,
+      "master": 18,
+      "layers": [
+        {
+          "source": "fire",
+          "level": 42
+        },
+        {
+          "source": "page",
+          "level": 18
+        },
+        {
+          "source": "rain",
+          "level": 25
+        }
+      ]
+    },
+    {
+      "id": "amb_403",
+      "name": "风雪围炉",
+      "art": 3,
+      "master": 18,
+      "layers": [
+        {
+          "source": "blizzard",
+          "level": 24
+        },
+        {
+          "source": "fire",
+          "level": 48
+        },
+        {
+          "source": "crackle",
+          "level": 19
+        }
+      ]
+    },
+    {
+      "id": "amb_404",
+      "name": "木屋听雨",
+      "art": 3,
+      "master": 18,
+      "layers": [
+        {
+          "source": "glass",
+          "level": 30
+        },
+        {
+          "source": "fire",
+          "level": 37
+        },
+        {
+          "source": "room",
+          "level": 19
+        }
+      ]
+    },
+    {
+      "id": "amb_501",
+      "name": "街角咖啡馆",
+      "art": 4,
+      "master": 18,
+      "layers": [
+        {
+          "source": "cafe",
+          "level": 37
+        },
+        {
+          "source": "cup",
+          "level": 18
+        },
+        {
+          "source": "city",
+          "level": 15
+        }
+      ]
+    },
+    {
+      "id": "amb_502",
+      "name": "午后书店",
+      "art": 4,
+      "master": 18,
+      "layers": [
+        {
+          "source": "page",
+          "level": 24
+        },
+        {
+          "source": "room",
+          "level": 31
+        },
+        {
+          "source": "cafe",
+          "level": 19
+        }
+      ]
+    },
+    {
+      "id": "amb_503",
+      "name": "深夜工位",
+      "art": 4,
+      "master": 18,
+      "layers": [
+        {
+          "source": "keys",
+          "level": 28
+        },
+        {
+          "source": "room",
+          "level": 22
+        },
+        {
+          "source": "rain",
+          "level": 30
+        }
+      ]
+    },
+    {
+      "id": "amb_504",
+      "name": "靠窗座位",
+      "art": 4,
+      "master": 18,
+      "layers": [
+        {
+          "source": "cafe",
+          "level": 23
+        },
+        {
+          "source": "glass",
+          "level": 37
+        },
+        {
+          "source": "cup",
+          "level": 12
+        }
+      ]
+    },
+    {
+      "id": "amb_601",
+      "name": "夜行列车",
+      "art": 5,
+      "master": 18,
+      "layers": [
+        {
+          "source": "train",
+          "level": 41
+        },
+        {
+          "source": "carriage",
+          "level": 37
+        },
+        {
+          "source": "wind",
+          "level": 15
+        }
+      ]
+    },
+    {
+      "id": "amb_602",
+      "name": "穿过隧道",
+      "art": 5,
+      "master": 18,
+      "layers": [
+        {
+          "source": "tunnel",
+          "level": 42
+        },
+        {
+          "source": "train",
+          "level": 34
+        },
+        {
+          "source": "carriage",
+          "level": 25
+        }
+      ]
+    },
+    {
+      "id": "amb_603",
+      "name": "雨中卧铺",
+      "art": 5,
+      "master": 18,
+      "layers": [
+        {
+          "source": "carriage",
+          "level": 42
+        },
+        {
+          "source": "glass",
+          "level": 25
+        },
+        {
+          "source": "train",
+          "level": 20
+        }
+      ]
+    },
+    {
+      "id": "amb_604",
+      "name": "海岸慢车",
+      "art": 5,
+      "master": 18,
+      "layers": [
+        {
+          "source": "train",
+          "level": 28
+        },
+        {
+          "source": "wave",
+          "level": 31
+        },
+        {
+          "source": "wind",
+          "level": 18
+        }
+      ]
+    },
+    {
+      "id": "amb_701",
+      "name": "夏夜流萤",
+      "art": 6,
+      "master": 18,
+      "layers": [
+        {
+          "source": "insect",
+          "level": 34
+        },
+        {
+          "source": "wind",
+          "level": 18
+        },
+        {
+          "source": "lake",
+          "level": 24
+        }
+      ]
+    },
+    {
+      "id": "amb_702",
+      "name": "蛙声稻田",
+      "art": 6,
+      "master": 18,
+      "layers": [
+        {
+          "source": "frog",
+          "level": 27
+        },
+        {
+          "source": "insect",
+          "level": 19
+        },
+        {
+          "source": "leaves",
+          "level": 22
+        }
+      ]
+    },
+    {
+      "id": "amb_703",
+      "name": "月下湖畔",
+      "art": 6,
+      "master": 18,
+      "layers": [
+        {
+          "source": "lake",
+          "level": 41
+        },
+        {
+          "source": "wind",
+          "level": 22
+        },
+        {
+          "source": "frog",
+          "level": 12
+        }
+      ]
+    },
+    {
+      "id": "amb_704",
+      "name": "山村晚风",
+      "art": 6,
+      "master": 18,
+      "layers": [
+        {
+          "source": "bamboo",
+          "level": 28
+        },
+        {
+          "source": "insect",
+          "level": 27
+        },
+        {
+          "source": "stream",
+          "level": 20
+        }
+      ]
+    },
+    {
+      "id": "amb_801",
+      "name": "初雪山居",
+      "art": 7,
+      "master": 18,
+      "layers": [
+        {
+          "source": "snow",
+          "level": 35
+        },
+        {
+          "source": "pine",
+          "level": 26
+        },
+        {
+          "source": "room",
+          "level": 18
+        }
+      ]
+    },
+    {
+      "id": "amb_802",
+      "name": "松林深处",
+      "art": 7,
+      "master": 18,
+      "layers": [
+        {
+          "source": "pine",
+          "level": 41
+        },
+        {
+          "source": "snow",
+          "level": 24
+        },
+        {
+          "source": "wind",
+          "level": 15
+        }
+      ]
+    },
+    {
+      "id": "amb_803",
+      "name": "山口风雪",
+      "art": 7,
+      "master": 18,
+      "layers": [
+        {
+          "source": "blizzard",
+          "level": 45
+        },
+        {
+          "source": "brown",
+          "level": 18
+        },
+        {
+          "source": "pine",
+          "level": 16
+        }
+      ]
+    },
+    {
+      "id": "amb_804",
+      "name": "雪夜静读",
+      "art": 7,
+      "master": 18,
+      "layers": [
+        {
+          "source": "page",
+          "level": 17
+        },
+        {
+          "source": "snow",
+          "level": 28
+        },
+        {
+          "source": "fire",
+          "level": 31
+        }
+      ]
+    },
+    {
+      "id": "amb_901",
+      "name": "纯白噪声",
+      "art": 8,
+      "master": 18,
+      "layers": [
+        {
+          "source": "white",
+          "level": 40
+        }
+      ]
+    },
+    {
+      "id": "amb_902",
+      "name": "柔粉噪声",
+      "art": 8,
+      "master": 18,
+      "layers": [
+        {
+          "source": "pink",
+          "level": 41
+        }
+      ]
+    },
+    {
+      "id": "amb_903",
+      "name": "低沉棕噪",
+      "art": 8,
+      "master": 18,
+      "layers": [
+        {
+          "source": "brown",
+          "level": 44
+        }
+      ]
+    },
+    {
+      "id": "amb_904",
+      "name": "云端小憩",
+      "art": 8,
+      "master": 18,
+      "layers": [
+        {
+          "source": "pink",
+          "level": 30
+        },
+        {
+          "source": "wind",
+          "level": 21
+        },
+        {
+          "source": "lake",
+          "level": 15
+        }
+      ]
+    }
+  ]
+}

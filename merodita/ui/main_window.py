@@ -60,6 +60,8 @@ from ..audio_fx import (
     load_audio_fx,
     save_audio_fx,
 )
+from ..ambient import AmbientStore
+from ..ambient_audio import AmbientAudioEngine
 from ..db import Repository
 from ..default_cover import ensure_default_cover, set_default_cover
 from ..device_catalog import DEVICE_SLOTS, SLOT_LABELS as DEVICE_SLOTS_LABELS
@@ -215,7 +217,9 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._resources_closed = False
 
-        self.player = PlaybackEngine()
+        self.ambient_store = AmbientStore(paths.root)
+        self.ambient_audio = AmbientAudioEngine(self.ambient_store)
+        self.player = PlaybackEngine(ambient=self.ambient_audio)
         self._updating_ui = False
         self._headphones: list[Headphone] = []
         self._all_tracks: list[Track] = []
@@ -398,11 +402,19 @@ class MainWindow(QMainWindow):
         page.drawer.itemClicked.connect(self._activate_listening_track)
         page.settings.clicked.connect(self._listening_settings)
         self.content_stack.addWidget(self.immersive_page)
-        self.plugin_workspace = PluginWorkspace(self._audio_fx, self.paths.device_state_path)
+        self.plugin_workspace = PluginWorkspace(
+            self._audio_fx,
+            self.paths.device_state_path,
+            ambient_store=self.ambient_store,
+            ambient_engine=self.ambient_audio,
+            music_playing_provider=lambda: self.player.playing,
+        )
         self.plugin_workspace.fx_apply_requested.connect(self._apply_plugin_fields)
         self.plugin_workspace.device_page.apply_requested.connect(self._on_device_chain_applied)
         self.plugin_workspace.device_page.compare_changed.connect(self._on_device_compare_changed)
         self.plugin_workspace.device_page.state_changed.connect(self._update_plugin_button)
+        self.plugin_workspace.environment_page.output_changed.connect(self._sync_ambient_output)
+        self.plugin_workspace.environment_page.card_changed.connect(self._update_plugin_button)
         self.plugin_workspace.return_requested.connect(
             lambda: self.top_plugins_button.setChecked(False)
         )
@@ -2170,8 +2182,29 @@ class MainWindow(QMainWindow):
             device_status, device_active = self.plugin_workspace.device_page.card_status()
             if device_active:
                 parts.append(f"器材模拟：{device_status}")
+            page = getattr(self.plugin_workspace, "environment_page", None)
+            if page is not None and (page.has_applied_ambient() or page._preview_active):
+                parts.append(f"环境声：{page.short_status()}")
         status = "；".join(parts) if parts else "当前未启用"
         self.top_plugins_button.setToolTip(f"打开插件界面：{status}")
+
+    def _sync_ambient_output(self) -> None:
+        """Push the page's preview/applied/session choice into the shared stream."""
+
+        if not hasattr(self, "plugin_workspace"):
+            return
+        page = self.plugin_workspace.environment_page
+        mix, follow, open_output = page.playback_request()
+        try:
+            self.player.set_ambient(
+                mix,
+                rate=self._render_sample_rate(),
+                follow=follow,
+                open_output=open_output,
+            )
+        except AudioDeviceError as exc:
+            page.report_audio_error(str(exc))
+            self._set_status(str(exc), warning=True)
 
     def _discard_embedded_page(self, page: str) -> None:
         """Remove a transient in-window page and discard its unsubmitted edits."""
@@ -2217,6 +2250,7 @@ class MainWindow(QMainWindow):
             self._discard_embedded_page(previous)
             if previous == "plugins":
                 self.plugin_workspace.device_page.stop_compare(emit=True)
+                self.plugin_workspace.on_leave()
         self.queue_panel.hide()
         self._show_queue_button(page == "player" and self.listen_button.isChecked())
         self._current_page = page
@@ -2246,7 +2280,8 @@ class MainWindow(QMainWindow):
             self.content_stack.setCurrentWidget(target)
         if page == "plugins":
             self.plugin_workspace.set_audio_fx(self._audio_fx)
-            self._set_status("插件：Crossfeed、场景混响、器材模拟；环境声即将推出")
+            self.plugin_workspace.on_enter()
+            self._set_status("插件：Crossfeed、场景混响、器材模拟、环境声")
         self._sync_lyrics_presentation()
         self.wallpaper.sync()
 
@@ -3260,6 +3295,9 @@ class MainWindow(QMainWindow):
             self._set_status("就绪")
         self._update_stage_status()
         self._schedule_prefetch()
+        # A new device may have a different sample rate.  Configure the
+        # ambient engine against the buffers that are now authoritative.
+        self._sync_ambient_output()
         if keep_old and old_finished and had_complete_result:
             # The old buffer reached its natural end while the updated result
             # was still rendering.  Continue with the normal next-track path
@@ -3277,6 +3315,7 @@ class MainWindow(QMainWindow):
         self._current_result = None
         self.player.clear()
         self.player.set_original(False)
+        self._sync_ambient_output()
         self.ab_button.blockSignals(True)
         self.ab_button.setChecked(False)
         self.ab_button.blockSignals(False)
@@ -3971,6 +4010,10 @@ class MainWindow(QMainWindow):
         self._update_rate_label()
         if self._current_track is not None:
             self._request_render()
+        else:
+            # Independent ambience can reopen the stream at the new rate
+            # without waiting for a music render.
+            self._sync_ambient_output()
         self._update_enabled()
 
     # 素材与曲目管理
@@ -5002,8 +5045,17 @@ class MainWindow(QMainWindow):
             view.stop_animation()
         self._latest_job_id += 1
         self.prefetch_controller.cancel()
+        if hasattr(self, "plugin_workspace"):
+            try:
+                self.plugin_workspace.shutdown()
+            except Exception:
+                pass
         try:
             self.player.close()
+        except Exception:
+            pass
+        try:
+            self.ambient_audio.shutdown()
         except Exception:
             pass
         try:

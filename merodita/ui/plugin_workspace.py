@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -29,8 +32,11 @@ from ..audio_fx import (
     AudioFxSettings,
 )
 from .theme import style_combo_popup
+from .ambient_page import AmbientPage
 from .device_page import DeviceSimulationPage
 from .widgets import TriangleDoubleSpinBox, navigation_icon
+from ..ambient import AmbientStore
+from ..ambient_audio import AmbientAudioEngine
 
 
 def _repolish(widget: QWidget) -> None:
@@ -623,9 +629,31 @@ class PluginWorkspace(QWidget):
     fx_apply_requested = Signal(str, object)
     return_requested = Signal()
 
-    def __init__(self, fx: AudioFxSettings, device_state_path=None, parent=None) -> None:
+    def __init__(
+        self,
+        fx: AudioFxSettings,
+        device_state_path=None,
+        parent=None,
+        *,
+        ambient_store: AmbientStore | None = None,
+        ambient_engine: AmbientAudioEngine | None = None,
+        music_playing_provider=None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("PluginWorkspace")
+        self._owns_ambient_engine = False
+        if ambient_store is None:
+            root = (
+                Path(device_state_path).parent
+                if device_state_path is not None
+                else Path(tempfile.gettempdir()) / "merodita-ambient-standalone"
+            )
+            ambient_store = AmbientStore(root)
+        if ambient_engine is None:
+            ambient_engine = AmbientAudioEngine(ambient_store)
+            self._owns_ambient_engine = True
+        self._ambient_store = ambient_store
+        self._ambient_engine = ambient_engine
 
         root = QVBoxLayout(self)
         root.setContentsMargins(26, 16, 26, 20)
@@ -646,7 +674,7 @@ class PluginWorkspace(QWidget):
         return_button = QPushButton("← 返回播放器")
         return_button.setObjectName("GhostButton")
         return_button.setCursor(Qt.PointingHandCursor)
-        return_button.clicked.connect(self.return_requested.emit)
+        return_button.clicked.connect(self._request_return)
         header.addWidget(return_button, 0, Qt.AlignVCenter)
         root.addLayout(header)
 
@@ -691,11 +719,8 @@ class PluginWorkspace(QWidget):
         self.reverb_page = ReverbPage()
         self.equipment_page = DeviceSimulationPage(device_state_path)
         self.device_page = self.equipment_page
-        self.environment_page = ComingSoonPage(
-            "♫",
-            "环境声",
-            "环境底声与氛围。",
-            "后续版本会加入环境底声、空气感与氛围层。当前先提供 Crossfeed、场景混响与器材模拟。",
+        self.environment_page = AmbientPage(
+            ambient_store, ambient_engine, music_playing_provider=music_playing_provider
         )
         self.pages = [
             self.crossfeed_page,
@@ -712,6 +737,8 @@ class PluginWorkspace(QWidget):
             lambda payload: self.fx_apply_requested.emit("reverb", payload)
         )
         self.device_page.state_changed.connect(self._refresh_device_card)
+        self.environment_page.card_changed.connect(self._refresh_ambient_card)
+        self.environment_page.back_requested.connect(self._request_return)
         self._group.idClicked.connect(self.select_plugin)
         body.addWidget(self._detail, 1)
         root.addLayout(body, 1)
@@ -723,6 +750,8 @@ class PluginWorkspace(QWidget):
         for card in self._cards:
             icon = navigation_icon(card.icon_kind, normal="accent")
             card.glyph_label.setPixmap(icon.pixmap(28, 28))
+        if hasattr(self, "environment_page"):
+            self.environment_page.refresh_theme()
 
     def set_audio_fx(self, fx: AudioFxSettings) -> None:
         self.crossfeed_page.load_fx(fx)
@@ -741,7 +770,7 @@ class PluginWorkspace(QWidget):
         else:
             self._cards[1].set_status("未启用", False)
         self._refresh_device_card()
-        self._cards[3].set_status("即将推出", False)
+        self._refresh_ambient_card()
 
     def _refresh_device_card(self) -> None:
         if not hasattr(self, "device_page"):
@@ -749,8 +778,36 @@ class PluginWorkspace(QWidget):
         status, active = self.device_page.card_status()
         self._cards[2].set_status(status, active)
 
+    def _refresh_ambient_card(self) -> None:
+        if not hasattr(self, "environment_page"):
+            return
+        text, active = self.environment_page.card_status()
+        short = text if len(text) <= 21 else text[:20] + "…"
+        self._cards[3].set_status(short, active)
+        self._cards[3].setToolTip(text)
+
+    def _request_return(self) -> None:
+        self.return_requested.emit()
+
+    def on_enter(self) -> None:
+        self.environment_page.on_enter()
+        self._refresh_ambient_card()
+
+    def on_leave(self) -> None:
+        self.environment_page.on_leave()
+        self._refresh_ambient_card()
+
+    def shutdown(self) -> None:
+        self.environment_page.shutdown()
+        if self._owns_ambient_engine:
+            self._ambient_engine.shutdown()
+
     def select_plugin(self, index: int) -> None:
         index = max(0, min(len(self._cards) - 1, int(index)))
+        previous = self.current_index
+        if previous == 3 and index != 3 and hasattr(self, "environment_page"):
+            self.environment_page.on_leave()
+            self._refresh_ambient_card()
         self._detail.setCurrentIndex(index)
         card = self._cards[index]
         if not card.isChecked():

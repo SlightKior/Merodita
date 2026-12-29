@@ -271,6 +271,11 @@ class AppPaths:
         self.log_dir = self.root / "logs"
         self.backups_dir = self.root / "backups"
         self.autoeq_dir = self.root / "autoeq"
+        # 4.6.0 Ambitus: applied environment mix and imported recordings live
+        # beside, never inside, the music library and render cache.
+        self.ambient_config_path = self.root / "ambient.json"
+        self.ambient_dir = self.root / "ambient"
+        self.ambient_imports_dir = self.ambient_dir / "imports"
 
     def ensure(self) -> None:
         for path in (
@@ -284,5 +289,7 @@ class AppPaths:
             self.backups_dir,
             self.autoeq_dir,
             self.autoeq_dir / "curves",
+            self.ambient_dir,
+            self.ambient_imports_dir,
         ):
             path.mkdir(parents=True, exist_ok=True)

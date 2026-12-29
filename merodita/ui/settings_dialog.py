@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import __version__
+from .. import CODENAME, __version__
 from ..paths import AppPaths, package_asset
 from .appearance_editor import AppearanceEditor
 from .app_dialogs import FramelessDialog, WindowBar
@@ -221,7 +221,7 @@ class SettingsDialog(FramelessDialog):
         license_button.clicked.connect(self._open_license_file)
         row.addWidget(license_button)
         row.addStretch(1)
-        version = QLabel(f"Merodita {__version__}  ·  Beaute")
+        version = QLabel(f"Merodita {__version__}  ·  {CODENAME}")
         version.setObjectName("DialogMuted")
         row.addWidget(version)
         data_layout.addLayout(row)

@@ -50,7 +50,7 @@ def test_plugins_replace_legacy_effect_buttons_and_switch_main_views(tmp_path) -
         ]
         assert [card.status_label.text() for card in workspace._cards][-2:] == [
             "未启用",
-            "即将推出",
+            "关闭 · 雨落窗前 · 总量 18%",
         ]
         assert card_title(workspace._cards[2]) == "器材模拟"
         assert workspace.device_page.applied_chain.enabled is False

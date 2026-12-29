@@ -3,32 +3,26 @@
 <p align="center">用一副耳机，在同一首歌里听出不同耳机的调音差异。</p>
 
 <p align="center">
-  <strong>4.5.1 Beaute</strong> · Windows 10 / 11 x64<br>
-  <a href="https://github.com/SlightKior/Merodita/releases/download/v4.5.1/MeroditaSetup-4.5.1.exe"><strong>下载安装版</strong></a>　·　
-  <a href="https://github.com/SlightKior/Merodita/releases/download/v4.5.1/MeroditaPortable-4.5.1.exe">下载便携版</a>　·　
-  <a href="USER_GUIDE.txt">使用指南</a>　·　
-  <a href="https://github.com/SlightKior/Merodita/releases/latest">发布说明与校验值</a>
+  <strong>4.6.0 Ambitus</strong> · Windows 10 / 11 x64<br>
+  <a href="https://github.com/SlightKior/Merodita/releases/tag/v4.6.0"><strong>下载 4.6.0</strong></a>　·　
+  <a href="USER_GUIDE.txt">使用指南</a>
 </p>
 
 <!-- 每次发布时替换 docs/screenshots/ 中的同名图片。仅最新版展示截图，历史版本保留文字介绍。 -->
 
-![Merodita 专业试听主界面，左侧为随机队列，中央并排展示源耳机和目标耳机的频响曲线](docs/screenshots/player.png)
+![Merodita 4.6.0 环境声场景库与多层混音器](docs/screenshots/ambient-light.png)
 
 Merodita 是一款支持离线使用的 Windows 本地音乐播放器。选择正在佩戴的耳机和想试听的型号，它会根据两条频响曲线的差异对音乐做补偿。播放时点击 **A/B 原声**，就能在同一段音乐里对比人声、低频和高频的变化。
 
-## 4.5.1 Beaute
+## 4.6.0 Ambitus
 
-随机队列现在按实际播放顺序排列。点击 **重新随机** 可以打乱后续曲目，当前歌曲会继续播放。聆听模式的列表入口就在播放模式按钮右侧。新版还加入了动态壁纸 **凭栏静听滔滔水**，侧栏、播放栏和耳机卡片随主题切换配色。
+打开 **插件 → 环境声**，从雨夜、海岸、炉火等九类场景中选一套搭配。内置 36 套预设和 31 种原创合成声源。每套可混合最多 6 层，逐层调节音量、声像、静音和独听，也可以加入自己的录音。
 
-| 沉浸歌词 | 器材模拟 |
-| :--- | :--- |
-| ![左侧专辑封面、右侧同步歌词，下方显示实时频谱](docs/screenshots/lyrics.png) | ![六段器材搭配、耳放参数与线性频响](docs/screenshots/plugins.png) |
-| 滚轮浏览歌词，点击歌词跳到对应时间。可为不同页面设置壁纸。 | 自由搭配音源、解码器、耳放和线材，逐段旁路试听调音效果。 |
+![环境声暗色界面中的夜行列车预设](docs/screenshots/ambient-dark.png)
 
-| 分段试听 | 频响对比 |
-| :--- | :--- |
-| ![时间轴上的多个试听区间和右侧区间编辑工具](docs/screenshots/timeline.png) | ![HD 480 Pro 与 HD 600 的频响叠图和补偿曲线](docs/screenshots/curves.png) |
-| 在时间轴上为主歌、副歌分别指定目标耳机，也可以留一段原声。 | 上图对比两副耳机的频响，下图显示各频段的补偿量。 |
+环境声支持跟随音乐和独立播放。试听时可实时调整草稿，确认后点击 **应用**。用 **另存搭配** 保留自己的组合，也可导出搭配包。定时结束前渐弱，音乐可继续播放。
+
+[声源与授权清单](docs/AMBIENT_SOURCES.md) · [版本与验证说明](docs/RELEASE_4.6.0.md)
 
 ## 第一次试听
 
@@ -140,7 +134,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-测试范围包括曲线解析、DSP、Crossfeed、空间混响、插件工作台与页面应用、88 项器材清单与 SVG 载入、耳放联动选择与兼容性、器材 DSP/曲线/谐波/过采样、版本化配置与搭配、修改后自动自定义及还原、无照片耳机文字占位、歌曲爱心收藏、主界面内页面切换、最大字号布局、数值三角箭头、波形进度线、默认封面、声道微调、预渲染键、内存缓存、渲染缓存、自动响度、手动 PEQ、区间响度、播放次数、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。
+测试范围包括曲线解析、DSP、Crossfeed、空间混响、插件工作台与页面应用、88 项器材清单与 SVG 载入、耳放联动选择与兼容性、器材 DSP/曲线/谐波/过采样、版本化配置与搭配、修改后自动自定义及还原、无照片耳机文字占位、歌曲爱心收藏、主界面内页面切换、最大字号布局、数值三角箭头、波形进度线、默认封面、声道微调、预渲染键、内存缓存、渲染缓存、自动响度、手动 PEQ、区间响度、播放次数、SQLite 持久化、旧版数据迁移、时间轴、快捷键、主题和 AutoEQ 目录。4.6.0 增补环境声目录与资产授权、五类配方的音频渲染、跟随/独立/暂停/定时、拖尾与设备采样率、导入导出回滚、草稿与应用边界、Qt 共享输出流和最大字号/主题矩阵测试。
 
 ### 打包
 
@@ -164,7 +158,7 @@ foreach ($mode in 'onedir', 'onefile') {
 }
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
 if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
-Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.5.1.exe
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.6.0.exe
 Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 
@@ -176,6 +170,9 @@ Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 merodita/                 应用代码与内置资源
   ui/                   PySide6 界面
   assets/               AutoEQ 数据与应用图标
+    ambient/           环境声图集、目录、SOURCES.json 与46个原创合成 OGG
+  ambient.py           环境声配方、草稿与原子持久化/搭配包
+  ambient_audio.py     后台解码、随机事件调度与共享流回调混音
   loudness.py           BS.1770 积分响度
   manual_eq.py          16 段 PEQ
   timeline.py           时间段与区间响度操作
@@ -196,6 +193,9 @@ docs/RELEASE_4.1.0.md 4.1.0 发布说明与验证
 docs/RELEASE_4.2.0.md 4.2.0 发布说明、移动文件修复与验证
 docs/RELEASE_4.3.0.md 4.3.0 发布说明与验证
 docs/RELEASE_4.4.0.md 4.4.0 发布说明与验证
+docs/RELEASE_4.6.0.md 4.6.0 Ambitus 功能、操作、测试与证据
+docs/AMBIENT_SOURCES.md 环境声来源、授权、配方与客观验证
+docs/AMBIENT_460_BENCHMARK.json 六层满载30分钟等效基准原始数据
 docs/RELEASE_3.4.1.md 3.4.1 发布说明
 docs/RELEASE_3.4.0.md 3.4.0 发布说明
 docs/RELEASE_3.3.0.md 3.3.0 发布说明与验证摘要
@@ -205,6 +205,13 @@ LICENSES/               第三方许可证全文
 </details>
 
 ## 历史版本
+
+<details>
+<summary>4.5.1 Beaute</summary>
+
+随机队列现在按实际播放顺序排列。点击 **重新随机** 可以打乱后续曲目，当前歌曲会继续播放。聆听模式的列表入口就在播放模式按钮右侧。新版还加入了动态壁纸 **凭栏静听滔滔水**，侧栏、播放栏和耳机卡片随主题切换配色。
+
+</details>
 
 <details>
 <summary>4.5.0 Beaute</summary>

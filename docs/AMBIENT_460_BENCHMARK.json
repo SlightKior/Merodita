@@ -1,0 +1,160 @@
+{
+  "description": "Offline callback timing/memory equivalent soak; no audio device opened.",
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logical_cpus": 32,
+    "python": "3.13.7",
+    "numpy": "2.5.5",
+    "sqlite_etc": "existing Merodita dependencies"
+  },
+  "mix": {
+    "master": 100,
+    "layers": [
+      {
+        "source": "rain",
+        "level": 100,
+        "pan": -65
+      },
+      {
+        "source": "wave",
+        "level": 100,
+        "pan": 48
+      },
+      {
+        "source": "stream",
+        "level": 100,
+        "pan": -28
+      },
+      {
+        "source": "fire",
+        "level": 100,
+        "pan": 36
+      },
+      {
+        "source": "wind",
+        "level": 100,
+        "pan": -12
+      },
+      {
+        "source": "insect",
+        "level": 100,
+        "pan": 68
+      }
+    ]
+  },
+  "ambient_off": {
+    "blocks": 42188,
+    "frames_per_block": 2048,
+    "audio_seconds": 1800.021,
+    "wall_seconds": 0.026,
+    "cpu_seconds": 0.031,
+    "realtime_factor": 69616.62,
+    "cpu_percent_during_benchmark_wall": 120.86,
+    "cpu_percent_of_realtime_audio": 0.002,
+    "p50_ms": 0.0004,
+    "p90_ms": 0.0006,
+    "p99_ms": 0.0007,
+    "max_ms": 0.0629,
+    "block_budget_ms": 42.667,
+    "p99_budget_percent": 0.002,
+    "peak_absolute_output": 0.0,
+    "finite_output": true,
+    "rss_before_mb": 96.21,
+    "rss_after_mb": 96.5,
+    "rss_delta_mb": 0.29
+  },
+  "six_layers_full": {
+    "ready": true,
+    "prepare_wall_seconds": 0.339,
+    "rss_start_mb": 96.9,
+    "snapshot_after_prepare": {
+      "loading": false,
+      "pending_install": true,
+      "missing": [],
+      "active_voices": 0,
+      "gate": 0.0,
+      "underrun_blocks": 0,
+      "rendered_blocks": 0,
+      "callback_ms": 0.0,
+      "frame_cursor": 0,
+      "voice_states": 0,
+      "decode_cache_bytes": 58368000,
+      "decode_cache_files": 6
+    },
+    "blocks": 42188,
+    "frames_per_block": 2048,
+    "audio_seconds": 1800.021,
+    "wall_seconds": 5.209,
+    "cpu_seconds": 5.109,
+    "realtime_factor": 345.53,
+    "cpu_percent_during_benchmark_wall": 98.08,
+    "cpu_percent_of_realtime_audio": 0.284,
+    "p50_ms": 0.1378,
+    "p90_ms": 0.1629,
+    "p99_ms": 0.26771,
+    "max_ms": 1.1634,
+    "block_budget_ms": 42.667,
+    "p99_budget_percent": 0.627,
+    "peak_absolute_output": 1.0,
+    "finite_output": true,
+    "rss_before_mb": 152.89,
+    "rss_after_mb": 152.91,
+    "rss_delta_mb": 0.02,
+    "snapshot_after_soak": {
+      "loading": false,
+      "pending_install": false,
+      "missing": [],
+      "active_voices": 6,
+      "gate": 1.0,
+      "underrun_blocks": 0,
+      "rendered_blocks": 42188,
+      "callback_ms": 0.09490002412348986,
+      "frame_cursor": 86401024,
+      "voice_states": 6,
+      "decode_cache_bytes": 58368000,
+      "decode_cache_files": 6
+    }
+  },
+  "hundred_switches": {
+    "transitions": 108,
+    "cycles": 3,
+    "ready_ms_p50": 7.713,
+    "ready_ms_p99": 110.726,
+    "ready_ms_max": 128.821,
+    "baseline_rss_mb": 153.1,
+    "rss_after_first_cycle_cache_warm_mb": 285.2,
+    "final_rss_mb": 285.23,
+    "rss_delta_last_two_cycles_mb": 0.03,
+    "snapshot_after_first_cycle": {
+      "loading": false,
+      "pending_install": false,
+      "missing": [],
+      "active_voices": 3,
+      "gate": 1.0,
+      "underrun_blocks": 0,
+      "rendered_blocks": 44168,
+      "callback_ms": 0.1336999994236976,
+      "frame_cursor": 90456064,
+      "voice_states": 3,
+      "decode_cache_bytes": 197379840,
+      "decode_cache_files": 46
+    },
+    "max_voice_states_after_fade": 3,
+    "snapshot_final": {
+      "loading": false,
+      "pending_install": false,
+      "missing": [],
+      "active_voices": 3,
+      "gate": 1.0,
+      "underrun_blocks": 0,
+      "rendered_blocks": 48128,
+      "callback_ms": 0.06410002242773771,
+      "frame_cursor": 98566144,
+      "voice_states": 3,
+      "decode_cache_bytes": 197379840,
+      "decode_cache_files": 46
+    }
+  }
+}
