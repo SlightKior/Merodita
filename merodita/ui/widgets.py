@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import math
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QAbstractListModel, QEvent, QModelIndex, QLineF, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -29,6 +31,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QListView,
     QListWidget,
     QPushButton,
     QSizePolicy,
@@ -678,14 +681,92 @@ class WindowControlButton(QPushButton):
         painter.end()
 
 
+class TrackListModel(QAbstractListModel):
+    """Keep track rows as records and format only the rows Qt draws."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.tracks = []
+        self._rows_by_id = {}
+        self.active_row = -1
+        self._size = QSize(0, 54)
+
+    def replace(self, tracks, height, current_id, queue_row=None):
+        self.beginResetModel()
+        self.tracks = tracks
+        self._rows_by_id = {}
+        for row, track in enumerate(tracks):
+            self._rows_by_id.setdefault(track.id, []).append(row)
+        self.active_row = self.row_for_track(current_id) if queue_row is None else queue_row
+        self._size = QSize(0, height)
+        self.endResetModel()
+
+    def row_for_track(self, track_id):
+        rows = self._rows_by_id.get(track_id)
+        return rows[0] if rows else -1
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.tracks)
+
+    def data(self, index, role=Qt.DisplayRole):
+        row = index.row()
+        if not index.isValid() or not 0 <= row < len(self.tracks):
+            return None
+        track = self.tracks[row]
+        if role == Qt.SizeHintRole:
+            return self._size
+        if role == TRACK_CURRENT_ROLE:
+            return row == self.active_row
+        if role == TRACK_ID_ROLE:
+            return track.id
+        if role == TRACK_TITLE_ROLE:
+            return track.title
+        if role == TRACK_ARTIST_ROLE:
+            return track.artist or "未知艺人"
+        if role == TRACK_DURATION_ROLE:
+            return format_timecode(track.duration_ms, compact=True)
+        if role == TRACK_COVER_ROLE:
+            return str(track.cover.path) if track.cover else ""
+        if role == TRACK_FAVORITE_ROLE:
+            return bool(track.favorite)
+        if role in (Qt.DisplayRole, Qt.AccessibleTextRole):
+            return f"{track.title} {track.artist}".strip()
+        return None
+
+    def set_active_row(self, row):
+        previous, self.active_row = self.active_row, row
+        if previous != row:
+            for changed in (previous, row):
+                index = self.index(changed)
+                if index.isValid():
+                    self.dataChanged.emit(index, index, [TRACK_CURRENT_ROLE])
+
+    def update_favorite(self, track_id, favorite):
+        for row in self._rows_by_id.get(track_id, ()):
+            self.tracks[row].favorite = favorite
+            index = self.index(row)
+            self.dataChanged.emit(index, index, [TRACK_FAVORITE_ROLE])
+
+    def set_row_height(self, height):
+        self._size = QSize(0, height)
+        if self.tracks:
+            self.dataChanged.emit(self.index(0), self.index(len(self.tracks) - 1), [Qt.SizeHintRole])
+
+
 class TrackRowDelegate(QStyledItemDelegate):
     """轻量绘制左侧歌曲行，避免为每首歌创建一套控件。"""
 
-    def __init__(self, parent: QListWidget | None = None) -> None:
+    def __init__(self, parent: QListView | None = None) -> None:
         super().__init__(parent)
+        self._app_font = None
+        self._heart = _heart_path(QPointF(), 15.0)
+        self._elide = lru_cache(maxsize=2048)(self._elided_text)
         self.thumbnails = TrackThumbnails(self)
         if parent is not None:
             self.thumbnails.changed.connect(parent.viewport().update)
+
+    def _elided_text(self, font_index: int, text: str, width: int) -> str:
+        return self._metrics[font_index].elidedText(text, Qt.ElideRight, width)
 
     def _paint_thumbnail(self, painter, rect: QRectF, path: str) -> None:
         image = self.thumbnails.get(path)
@@ -714,7 +795,6 @@ class TrackRowDelegate(QStyledItemDelegate):
 
     def paint(self, painter, option, index) -> None:
         opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
         opt.text = ""
         widget = opt.widget
         style = widget.style() if widget is not None else QApplication.style()
@@ -749,7 +829,7 @@ class TrackRowDelegate(QStyledItemDelegate):
 
         heart_rect = track_heart_rect(QRectF(rect))
         heart_center = heart_rect.center()
-        heart = _heart_path(heart_center, 15.0)
+        heart = self._heart.translated(heart_center)
         if favorite:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(HEART_RED))
@@ -761,12 +841,14 @@ class TrackRowDelegate(QStyledItemDelegate):
             painter.setBrush(Qt.NoBrush)
         painter.drawPath(heart)
 
-        title_font = ui_font(10.0, bold=True)
-        artist_font = ui_font(8.5)
-        time_font = ui_font(8.0)
-        title_metrics = QFontMetrics(title_font)
-        artist_metrics = QFontMetrics(artist_font)
-        time_metrics = QFontMetrics(time_font)
+        app_font = QApplication.font()
+        if self._app_font != app_font:
+            self._app_font = app_font
+            self._fonts = (ui_font(10.0, bold=True), ui_font(8.5), ui_font(8.0))
+            self._metrics = tuple(QFontMetrics(font) for font in self._fonts)
+            self._elide.cache_clear()
+        title_font, artist_font, time_font = self._fonts
+        title_metrics, artist_metrics, time_metrics = self._metrics
 
         right = rect.right() - 9
         duration_width = time_metrics.horizontalAdvance(duration) + 2
@@ -788,7 +870,7 @@ class TrackRowDelegate(QStyledItemDelegate):
         painter.drawText(
             QRectF(text_x, top, available, title_metrics.height()),
             Qt.AlignLeft | Qt.AlignVCenter,
-            title_metrics.elidedText(title, Qt.ElideRight, int(available)),
+            self._elide(0, title, int(available)),
         )
         painter.setFont(artist_font)
         painter.setPen(QColor(COLORS["text_muted"]))
@@ -800,7 +882,7 @@ class TrackRowDelegate(QStyledItemDelegate):
                 artist_metrics.height(),
             ),
             Qt.AlignLeft | Qt.AlignVCenter,
-            artist_metrics.elidedText(artist, Qt.ElideRight, int(available)),
+            self._elide(1, artist, int(available)),
         )
         painter.setFont(time_font)
         painter.setPen(QColor(COLORS["accent"]))
@@ -808,7 +890,7 @@ class TrackRowDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-class TrackListWidget(QListWidget):
+class TrackListWidget(QListView):
     heart_clicked = Signal(int)
     hover_tracked = Signal(int)
     hover_left = Signal()
@@ -817,14 +899,15 @@ class TrackListWidget(QListWidget):
         super().__init__(parent)
         self._heart_track_id: int | None = None
         self._hovered_track_id: int | None = None
+        self.setModel(TrackListModel(self))
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
 
     def _heart_at(self, position):
-        item = self.itemAt(position)
-        if item is None:
+        item = self.indexAt(position)
+        if not item.isValid():
             return None
-        if track_heart_rect(QRectF(self.visualItemRect(item))).contains(position):
+        if track_heart_rect(QRectF(self.visualRect(item))).contains(position):
             return item
         return None
 
@@ -839,9 +922,7 @@ class TrackListWidget(QListWidget):
         if event.button() == Qt.LeftButton:
             track_id = self._heart_track_id_at(event.position().toPoint())
             if track_id is not None:
-                # Remember the stable track id, not the item object: a list
-                # rebuild can replace all QListWidgetItem objects between
-                # press and release (favorite filtering, search, playback).
+                # A model reset can remap rows between press and release.
                 self._heart_track_id = track_id
                 event.accept()
                 return
@@ -859,8 +940,8 @@ class TrackListWidget(QListWidget):
         super().mouseReleaseEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
-        item = self.itemAt(event.position().toPoint())
-        if item is not None:
+        item = self.indexAt(event.position().toPoint())
+        if item.isValid():
             track_id = item.data(TRACK_ID_ROLE)
             if track_id is not None and int(track_id) != self._hovered_track_id:
                 self._hovered_track_id = int(track_id)
@@ -1801,6 +1882,7 @@ class WaveformTimeline(QWidget):
         self._dragging = False
         self._bar_key: tuple | None = None
         self._bar_layers: tuple[QPixmap, QPixmap] | None = None
+        self._interactive_resize = False
 
     def set_waveform(self, duration_ms: int, waveform: WaveformData | None) -> None:
         self._duration_ms = max(0, int(duration_ms))
@@ -1855,43 +1937,51 @@ class WaveformTimeline(QWidget):
         ratio = max(0.0, min(1.0, ratio))
         return int(round(ratio * self._duration_ms))
 
+    def set_interactive_resize(self, active: bool) -> None:
+        self._interactive_resize = active
+        if not active:
+            self.update()
+
     def _mist_bars(self, area: QRectF) -> tuple[QPixmap, QPixmap]:
-        """Cache both tints at native resolution, not the changing play position."""
+        """Reuse the waveform raster while the sidebar changes its width."""
         dpr = self.devicePixelRatioF()
-        key = (self.size(), area, dpr, COLORS["accent"], COLORS["text_muted"])
-        if self._bar_key == key and self._bar_layers is not None:
+        colors = (COLORS["accent"], COLORS["text_muted"])
+        key = (QRectF(area), dpr, colors)
+        if self._bar_layers is not None and (
+            self._bar_key == key or (self._interactive_resize and self._bar_key[1:] == key[1:])
+        ):
             return self._bar_layers
 
         data = self._waveform
         assert data is not None and data.bins > 0
         count = max(1, int(area.width() / 3))
         stride = area.width() / count
-        edges = np.linspace(0, data.bins, count + 1, dtype=np.intp)
-        path = QPainterPath()
-        center = area.center().y()
+        starts = np.linspace(0, data.bins, count + 1, dtype=np.intp)[:-1]
+        tops = np.maximum.reduceat(data.maximum, starts)
+        bottoms = np.minimum.reduceat(data.minimum, starts)
+        center = area.height() / 2
         amplitude = area.height() * 0.48
-        for i, start in enumerate(edges[:-1]):
-            stop = max(start + 1, edges[i + 1])
-            top = center - float(data.maximum[start:stop].max()) * amplitude
-            bottom = center - float(data.minimum[start:stop].min()) * amplitude
-            x = area.left() + (i + 0.5) * stride
-            path.moveTo(x, top - 0.25)
-            path.lineTo(x, bottom + 0.25)
+        lines = [
+            QLineF((i + 0.5) * stride, center - float(top) * amplitude - 0.25,
+                   (i + 0.5) * stride, center - float(bottom) * amplitude + 0.25)
+            for i, (top, bottom) in enumerate(zip(tops, bottoms))
+        ]
 
         def layer(color: QColor) -> QPixmap:
-            pixmap = QPixmap(math.ceil(self.width() * dpr), math.ceil(self.height() * dpr))
+            pixmap = QPixmap(math.ceil(area.width() * dpr), math.ceil(area.height() * dpr))
             pixmap.setDevicePixelRatio(dpr)
             pixmap.fill(Qt.transparent)
             brush = QPainter(pixmap)
             brush.setRenderHint(QPainter.Antialiasing)
             brush.setPen(QPen(color, 1.9, Qt.SolidLine, Qt.RoundCap))
-            brush.drawPath(path)
+            # Individual lines have no stroke joins to tessellate.
+            brush.drawLines(lines)
             brush.end()
             return pixmap
 
-        muted = QColor(COLORS["text_muted"])
+        muted = QColor(colors[1])
         muted.setAlpha(148)
-        self._bar_layers = layer(muted), layer(QColor(COLORS["accent"]))
+        self._bar_layers = layer(muted), layer(QColor(colors[0]))
         self._bar_key = key
         return self._bar_layers
 
@@ -1905,10 +1995,10 @@ class WaveformTimeline(QWidget):
         accent = QColor(COLORS["accent"])
         if self._waveform is not None and self._waveform.bins > 0:
             future, past = self._mist_bars(wave)
-            painter.drawPixmap(0, 0, future)
+            painter.drawPixmap(wave, future, QRectF(future.rect()))
             painter.save()
             painter.setClipRect(QRectF(0, 0, head, self.height()))
-            painter.drawPixmap(0, 0, past)
+            painter.drawPixmap(wave, past, QRectF(past.rect()))
             painter.restore()
         else:
             painter.setPen(QColor(COLORS["text_muted"]))
@@ -2022,21 +2112,17 @@ class WaveformTimeline(QWidget):
             painter.drawLine(QPointF(usable.left(), center_y), QPointF(usable.right(), center_y))
             painter.setPen(QPen(QColor(COLORS["wave"]), 1))
             bins = self._waveform.bins
-            minima = self._waveform.minimum
-            maxima = self._waveform.maximum
-            left_pixel = int(math.floor(usable.left()))
-            right_pixel = int(math.ceil(usable.right()))
-            width = max(1, right_pixel - left_pixel)
-            for x in range(left_pixel, left_pixel + width):
-                ratio0 = max(0.0, min(1.0, (x - usable.left()) / usable.width()))
-                ratio1 = max(0.0, min(1.0, (x + 1 - usable.left()) / usable.width()))
-                start_bin = min(bins - 1, int(ratio0 * bins))
-                end_bin = min(bins, max(start_bin + 1, int(ratio1 * bins)))
-                min_value = float(np.min(minima[start_bin:end_bin]))
-                max_value = float(np.max(maxima[start_bin:end_bin]))
-                y_top = center_y - max_value * half_height * 0.9
-                y_bottom = center_y - min_value * half_height * 0.9
-                painter.drawLine(QPointF(x + 0.5, y_bottom), QPointF(x + 0.5, y_top))
+            left = math.floor(usable.left())
+            width = max(1, math.ceil(usable.right()) - left)
+            starts = np.clip((np.arange(width) * bins / usable.width()).astype(np.intp), 0, bins - 1)
+            tops = np.maximum.reduceat(self._waveform.maximum, starts)
+            bottoms = np.minimum.reduceat(self._waveform.minimum, starts)
+            amplitude = half_height * 0.9
+            painter.drawLines([
+                QLineF(left + i + 0.5, center_y - float(bottom) * amplitude,
+                       left + i + 0.5, center_y - float(top) * amplitude)
+                for i, (top, bottom) in enumerate(zip(tops, bottoms))
+            ])
             painter.setRenderHint(QPainter.Antialiasing, True)
         else:
             painter.setPen(QColor(COLORS["accent"]))

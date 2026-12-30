@@ -15,14 +15,15 @@ from pathlib import Path
 from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
-    QPropertyAnimation,
+    QModelIndex,
+    QRect,
     QRectF,
     QSettings,
     QSize,
     Qt,
     QTimer,
 )
-from PySide6.QtGui import QAction, QColor, QCursor, QPainterPath, QRegion
+from PySide6.QtGui import QAction, QColor, QCursor, QPainter, QPainterPath, QPixmap, QRegion
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -51,6 +52,7 @@ from PySide6.QtWidgets import (
 from .. import APP_NAME
 from ..folders import FolderStore
 from .folder_browser import FolderBrowser
+from .micro_motion import SidebarTransition, SurfaceTransition, capture_content
 from .folder_sync import FolderSync, SyncDialog
 from .playlist_browser import PlaylistBrowser
 from ..audio_fx import (
@@ -286,7 +288,7 @@ class MainWindow(QMainWindow):
         self._timeline_undo: list[tuple[list[SegmentDraft], int]] = []
         self._timeline_redo: list[tuple[list[SegmentDraft], int]] = []
         self._sidebar_expanded = True
-        self._sidebar_animation: QPropertyAnimation | None = None
+        self._moving_sidebar: QWidget | None = None
         self._last_stage_target_id: int | None | object = object()
         self._current_page = "player"
         self._embedded_pages: dict[str, QDialog] = {}
@@ -361,7 +363,7 @@ class MainWindow(QMainWindow):
         body_layout.setSpacing(0)
         self.library_sidebar = self._build_library_sidebar()
         body_layout.addWidget(self.library_sidebar, 0)
-        left_panel = QWidget()
+        self._player_center = left_panel = QWidget()
         left_layout = QVBoxLayout(left_panel)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(0)
@@ -383,6 +385,10 @@ class MainWindow(QMainWindow):
         body_layout.addWidget(self.sidebar_holder, 0)
         self.player_page = body
         self.content_stack.addWidget(self.player_page)
+        self._sidebar_transition = SidebarTransition(self.player_page, self._player_center)
+        self._sidebar_transition.animation.finished.connect(self._settle_sidebar)
+        self._sidebar_destination = False
+        self._page_transition = SurfaceTransition(central)
         self.immersive_page = ImmersiveLyricsPage()
         self.immersive_page.view.set_kaomoji_dwell(self._lyrics_dwell_ms)
         self.immersive_page.view.seek_requested.connect(self._on_lyrics_seek_requested)
@@ -583,7 +589,8 @@ class MainWindow(QMainWindow):
         self.track_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.track_list.customContextMenuRequested.connect(self._show_track_context_menu)
         self.track_list.heart_clicked.connect(self._on_track_heart_clicked)
-        self.track_list.itemDoubleClicked.connect(self._on_track_double_clicked)
+        self.track_list.doubleClicked.connect(self._on_track_double_clicked)
+        self._track_list_transition = SurfaceTransition(self.track_list)
         self._track_hover_preview = TrackHoverPreview(self)
         self._track_hover_timer = QTimer(self)
         self._track_hover_timer.setSingleShot(True)
@@ -592,9 +599,7 @@ class MainWindow(QMainWindow):
         self._pending_hover_track_id: int | None = None
         self.track_list.hover_tracked.connect(self._on_track_hovered)
         self.track_list.hover_left.connect(self._hide_track_preview)
-        self.track_list.verticalScrollBar().valueChanged.connect(
-            self._hide_track_preview
-        )
+        self.track_list.verticalScrollBar().valueChanged.connect(self._on_track_list_scroll)
         layout.addWidget(self.track_list, 1)
 
         library_actions = QHBoxLayout()
@@ -1287,7 +1292,11 @@ class MainWindow(QMainWindow):
         elif self._playlist_id is None:
             self._tracks = list(self._all_tracks)
         else:
-            self._tracks = self.repository.list_playlist_tracks(self._playlist_id)
+            by_id = {track.id: track for track in self._all_tracks}
+            self._tracks = [
+                by_id[track_id] for track_id in self.repository.playlist_track_ids(self._playlist_id)
+                if track_id in by_id
+            ]
         query = self.search_edit.text().strip().lower() if hasattr(self, "search_edit") else ""
         tokens = [token for token in query.split() if token]
         if tokens:
@@ -1443,16 +1452,19 @@ class MainWindow(QMainWindow):
     def _set_left_mode(self, mode: str) -> None:
         if mode not in {key for key, _ in LEFT_MODES}:
             return
+        outgoing = self._capture_track_list()
         self._left_mode = mode
         self.settings.setValue("ui/left_mode", mode)
         self._update_left_mode_ui()
         self._rebuild_track_list()
+        self._animate_track_list(outgoing)
         self._update_queue_actions()
 
     def _on_sort_changed(self, _index: int) -> None:
         key = str(self.sort_combo.currentData() or "added_desc")
         if key not in {item for item, _ in LIBRARY_SORTS}:
             return
+        outgoing = self._capture_track_list()
         self._library_sort = key
         self.settings.setValue("ui/library_sort", key)
         if self._left_mode == "queue":
@@ -1463,6 +1475,7 @@ class MainWindow(QMainWindow):
         else:
             self._refresh_queue_tracks()
         self._rebuild_track_list()
+        self._animate_track_list(outgoing)
         self._schedule_prefetch()
 
     def _update_queue_actions(self) -> None:
@@ -1497,10 +1510,12 @@ class MainWindow(QMainWindow):
         data = self.playlist_combo.currentData()
         if data == "subdir":
             return
+        outgoing = self._capture_track_list()
         if isinstance(data, str) and data.startswith("folder:"):
             self._select_folder(data[7:])
             self._load_playlists(initial=False)
             self._rebuild_track_list()
+            self._animate_track_list(outgoing)
             return
         was_folder = bool(self._folder_root)
         self._select_folder()
@@ -1522,6 +1537,7 @@ class MainWindow(QMainWindow):
         self._refresh_queue_tracks()
         self._update_queue_actions()
         self._rebuild_track_list()
+        self._animate_track_list(outgoing)
 
     def _on_search_text_changed(self, _text: str) -> None:
         self._search_timer.start()
@@ -1586,10 +1602,7 @@ class MainWindow(QMainWindow):
             self._rebuild_track_list()
             self.track_list.verticalScrollBar().setValue(scroll)
         else:
-            for row in range(self.track_list.count()):
-                item = self.track_list.item(row)
-                if item.data(TRACK_ID_ROLE) == track_id:
-                    item.setData(TRACK_FAVORITE_ROLE, favorite)
+            self.track_list.model().update_favorite(track_id, favorite)
         self._update_favorite_button()
         if (self._current_track is not None and self._current_track.id == track_id
                 and self._motion_preferences.enabled and self._motion_preferences.favorite):
@@ -1599,67 +1612,51 @@ class MainWindow(QMainWindow):
 
     # 曲目列表
 
+    def _capture_track_list(self):
+        if self.track_list.isVisible() and self._motion_preferences.enabled:
+            return self.track_list.grab(self.track_list.viewport().geometry())
+        return None
+
+    def _animate_track_list(self, outgoing) -> None:
+        if outgoing is not None:
+            self._track_list_transition.dissolve(
+                self.track_list.viewport().geometry(), outgoing, direction=-6, duration=145
+            )
+
     def _rebuild_track_list(self) -> None:
+        self._hide_track_preview()
         self._updating_ui = True
         self.track_list.blockSignals(True)
-        self.track_list.clear()
         self.track_list.itemDelegate().thumbnails.reset(self._default_cover_path)
+        tracks = self._display_tracks()
+        model = self.track_list.model()
         current_id = self._current_track.id if self._current_track else None
-        selected_row = -1
-        queue_row = self._current_row()
-        display_tracks = self._display_tracks()
-        for index, track in enumerate(display_tracks):
-            item = QListWidgetItem()
-            item.setData(TRACK_ID_ROLE, track.id)
-            item.setData(TRACK_TITLE_ROLE, track.title)
-            item.setData(TRACK_ARTIST_ROLE, track.artist or "未知艺人")
-            item.setData(
-                TRACK_DURATION_ROLE,
-                format_timecode(track.duration_ms, compact=True),
-            )
-            item.setData(TRACK_FAVORITE_ROLE, bool(track.favorite))
-            active = index == queue_row if self._left_mode == "queue" else track.id == current_id
-            item.setData(TRACK_CURRENT_ROLE, active)
-            # 可见行才在后台读取封面，避免筛选和排序时逐曲访问磁盘。
-            item.setData(TRACK_COVER_ROLE, str(track.cover.path) if track.cover else "")
-            item.setText(f"{track.title} {track.artist}".strip())
-            item.setSizeHint(QSize(0, self._track_row_height()))
-            self.track_list.addItem(item)
-            if active:
-                selected_row = index
-        if selected_row >= 0:
-            self.track_list.setCurrentRow(selected_row)
+        queue_row = self._current_row() if self._left_mode == "queue" else None
+        model.replace(tracks, self._track_row_height(), current_id, queue_row)
+        self._sync_track_selection()
         self.track_list.blockSignals(False)
         if hasattr(self, "library_count_label"):
-            self.library_count_label.setText(f"{len(display_tracks)} 首")
+            self.library_count_label.setText(f"{len(tracks)} 首")
         self._updating_ui = False
 
+    def _active_track_row(self) -> int:
+        if self._left_mode == "queue":
+            return self._current_row()
+        current_id = self._current_track.id if self._current_track else None
+        return self.track_list.model().row_for_track(current_id)
+
     def _update_track_indicators(self) -> None:
-        current_id = self._current_track.id if self._current_track is not None else None
-        queue_row = self._current_row()
-        for index in range(self.track_list.count()):
-            item = self.track_list.item(index)
-            is_current = index == queue_row if self._left_mode == "queue" else item.data(TRACK_ID_ROLE) == current_id
-            if bool(item.data(TRACK_CURRENT_ROLE)) != is_current:
-                item.setData(TRACK_CURRENT_ROLE, is_current)
+        self.track_list.model().set_active_row(self._active_track_row())
 
     def _sync_track_selection(self) -> None:
-        current_id = self._current_track.id if self._current_track is not None else None
-        selected_row = -1
-        if self._left_mode == "queue":
-            selected_row = self._current_row()
-        elif current_id is not None:
-            for index in range(self.track_list.count()):
-                if self.track_list.item(index).data(TRACK_ID_ROLE) == current_id:
-                    selected_row = index
-                    break
-        self.track_list.blockSignals(True)
-        if selected_row >= 0:
-            self.track_list.setCurrentRow(selected_row)
+        view = self.track_list
+        previous = view.blockSignals(True)
+        index = view.model().index(self._active_track_row())
+        if index.isValid():
+            view.setCurrentIndex(index)
         else:
-            self.track_list.clearSelection()
-            self.track_list.setCurrentRow(-1)
-        self.track_list.blockSignals(False)
+            view.selectionModel().clear()
+        view.blockSignals(previous)
 
     def _hide_track_preview(self, *_args) -> None:
         if hasattr(self, "_track_hover_timer"):
@@ -1667,6 +1664,12 @@ class MainWindow(QMainWindow):
         self._pending_hover_track_id = None
         if hasattr(self, "_track_hover_preview"):
             self._track_hover_preview.hide()
+
+    def _on_track_list_scroll(self, _value: int) -> None:
+        self._track_list_transition.clear()
+        self._hide_track_preview()
+        if self.track_list.isVisible():
+            self.wallpaper.yield_to_scroll()
 
     def _on_track_hovered(self, track_id: int) -> None:
         self._hide_track_preview()
@@ -1692,12 +1695,14 @@ class MainWindow(QMainWindow):
             return
         self._set_track_favorite(track_id, not track.favorite)
 
-    def _on_track_double_clicked(self, item: QListWidgetItem) -> None:
+    def _on_track_double_clicked(self, index: QModelIndex) -> None:
+        if not index.isValid():
+            return
         self._hide_track_preview()
         if self._left_mode == "queue":
-            self._choose_queue_row(self.track_list.row(item))
+            self._choose_queue_row(index.row())
             return
-        track_id = int(item.data(TRACK_ID_ROLE))
+        track_id = int(index.data(TRACK_ID_ROLE))
         self._set_queue_from_library(track_id)
         self._play_now(track_id)
 
@@ -2247,6 +2252,9 @@ class MainWindow(QMainWindow):
         if page not in {"player", "plugins", "settings", "library", "playlists", "folders"}:
             return
         previous = self._current_page
+        outgoing = self._capture_page() if page != previous else None
+        if page != previous:
+            self._settle_sidebar()
         if page != previous and previous == "plugins":
             self.plugin_workspace.device_page.stop_compare(emit=True)
             self.plugin_workspace.on_leave()
@@ -2287,6 +2295,15 @@ class MainWindow(QMainWindow):
             self._set_status("插件：Crossfeed、场景混响、器材模拟、环境声")
         self._sync_lyrics_presentation()
         self.wallpaper.sync()
+        if outgoing is not None and target is not None:
+            self._page_transition.dissolve(*outgoing, direction=9 if page == "player" else -9)
+
+    def _capture_page(self):
+        if self.isVisible() and self._motion_preferences.enabled:
+            self.wallpaper.layout().activate()
+            bounds = self.content_stack.geometry()
+            return bounds, self.wallpaper.grab(bounds)
+        return None
 
     def _set_plugin_mode(self, enabled: bool) -> None:
         if not hasattr(self, "content_stack") or not hasattr(self, "plugin_workspace"):
@@ -2682,11 +2699,11 @@ class MainWindow(QMainWindow):
         self.search_edit.selectAll()
 
     def _play_selected_track(self) -> None:
-        item = self.track_list.currentItem()
-        if item is None:
+        index = self.track_list.currentIndex()
+        if not index.isValid():
             self._set_status("请先选择歌曲")
             return
-        self._on_track_double_clicked(item)
+        self._on_track_double_clicked(index)
 
     def _refresh_mode_button(self) -> None:
         self.mode_button.kind = self._play_mode
@@ -3682,15 +3699,22 @@ class MainWindow(QMainWindow):
                             (self.footer, "footer")):
             color = QColor(COLORS[role])
             rgb = f"{color.red()},{color.green()},{color.blue()}"
-            panel.setStyleSheet(
+            style = (
                 f"QWidget#{panel.objectName()} {{background:rgba({rgb},{alpha});"
                 f"border:1px solid {COLORS['border']};border-radius:18px;}}"
                 if COLORS.get("mist") else ""
             )
+            if panel.styleSheet() != style:
+                panel.setStyleSheet(style)
 
     def _apply_motion_preferences(self) -> None:
         prefs = self._motion_preferences
         set_smooth_scroll_enabled(prefs.enabled)
+        self.plugin_workspace.motion_enabled = prefs.enabled
+        if not prefs.enabled:
+            self._settle_sidebar()
+            self._page_transition.clear()
+            self._track_list_transition.clear()
         for button in (self.play_button, self.immersive_page.play_button):
             button.set_feedback_enabled(prefs.enabled and prefs.play)
         if not (prefs.enabled and prefs.track_fade):
@@ -4041,6 +4065,7 @@ class MainWindow(QMainWindow):
             self,
             tab_index=tab_index,
         )
+        dialog.motion_enabled = self._motion_preferences.enabled
         dialog.library_changed.connect(self._on_library_changed)
         dialog.rejected.connect(lambda dialog=dialog: self._close_embedded_page("library", dialog))
         self._install_embedded_page("library", dialog)
@@ -4175,6 +4200,10 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event) -> None:
         self._cancel_cover_motion()
+        if hasattr(self, "_page_transition"):
+            self._page_transition.clear()
+            self._track_list_transition.clear()
+            self._settle_sidebar()
         super().resizeEvent(event)
         self._update_window_mask()
 
@@ -4184,6 +4213,10 @@ class MainWindow(QMainWindow):
 
     def hideEvent(self, event) -> None:
         self._cancel_cover_motion()
+        if hasattr(self, "_page_transition"):
+            self._page_transition.clear()
+            self._track_list_transition.clear()
+            self._settle_sidebar()
         super().hideEvent(event)
 
     def changeEvent(self, event) -> None:
@@ -4321,11 +4354,25 @@ class MainWindow(QMainWindow):
             motion_preferences=self._motion_preferences,
             motion_cover=self.album_tile.card.cover_pixmap(),
         )
+        dialog.about_page.install_update = self._install_update
         dialog.lyrics_changed.connect(self._on_lyrics_changed)
         dialog.accepted.connect(lambda dialog=dialog: self._apply_settings_dialog(dialog))
         dialog.rejected.connect(lambda dialog=dialog: self._close_embedded_page("settings", dialog))
         self._install_embedded_page("settings", dialog)
         self._show_page("settings")
+
+    def _install_update(self, installer: Path, directory: Path) -> None:
+        from ..updates import installed_directory, prepare_backup, start_installer
+
+        if installed_directory() != directory:
+            raise RuntimeError("当前安装位置已变化，请重新检查更新。")
+        try:
+            prepare_backup(self.paths, self.repository, self.settings)
+        except Exception as exc:
+            raise RuntimeError("更新前备份失败，当前版本仍可使用。") from exc
+        start_installer(installer, directory)
+        # Leave the network callback before closing the owning settings page.
+        QTimer.singleShot(0, self._quit_from_tray)
 
     def _close_embedded_page(self, page: str, dialog: QDialog) -> None:
         if self._embedded_pages.get(page) is dialog and self._current_page == page:
@@ -4370,9 +4417,8 @@ class MainWindow(QMainWindow):
             self._refresh_transport_icons()
             self._update_stage()
             if size != old_size:
-                row_hint = QSize(0, self._track_row_height())
-                for row in range(self.track_list.count()):
-                    self.track_list.item(row).setSizeHint(row_hint)
+                self.track_list.model().set_row_height(self._track_row_height())
+                self.track_list.doItemsLayout()
         if theme_changed or appearance_changed or motion_changed:
             self._apply_appearance()
 
@@ -4839,14 +4885,14 @@ class MainWindow(QMainWindow):
             self._set_status("歌单已删除")
 
     def _show_track_context_menu(self, pos) -> None:
-        item = self.track_list.itemAt(pos)
-        if item is None:
+        index = self.track_list.indexAt(pos)
+        if not index.isValid():
             return
-        track_id = int(item.data(TRACK_ID_ROLE))
+        track_id = int(index.data(TRACK_ID_ROLE))
         track = self._track_by_id(track_id)
         menu = QMenu(self)
         play_now_action = menu.addAction("立即播放")
-        play_now_action.triggered.connect(lambda: self._on_track_double_clicked(item))
+        play_now_action.triggered.connect(lambda: self._on_track_double_clicked(index))
         play_next_action = menu.addAction("下一首播放（插队）")
         play_next_action.triggered.connect(
             lambda _checked=False, tid=track_id: self._queue_add_next(tid)
@@ -4914,11 +4960,13 @@ class MainWindow(QMainWindow):
     # 侧边栏
 
     def _show_listening_library(self, visible: bool) -> None:
-        self.library_sidebar.setVisible(visible or not self.listen_button.isChecked())
+        if self.listen_button.isChecked():
+            self._animate_sidebar(self.library_sidebar, visible, animate=True)
+        else:
+            self.library_sidebar.show()
 
     def _toggle_queue_panel(self):
-        if self.queue_panel.isVisible():
-            self.queue_panel.hide()
+        if self.queue_panel.toggle_close():
             return
         self.queue_panel.reshuffle.setVisible(self._play_mode == "shuffle")
         self.queue_panel.open_queue(
@@ -4926,19 +4974,19 @@ class MainWindow(QMainWindow):
         )
 
     def _set_listening(self, active: bool) -> None:
+        outgoing = self._capture_page() if self._current_page == "player" else None
         self.queue_panel.hide()
         self._show_queue_button(active and self._current_page == "player")
         self._cancel_cover_motion()
         self.settings.setValue("beaute/listening", active)
         self.listen_button.setText("返回专业布局" if active else "聆听")
         self.listening_library_button.setVisible(active and self._current_page == "player")
+        self._settle_sidebar()
+        self.listening_library_button.blockSignals(True)
         self.listening_library_button.setChecked(False)
+        self.listening_library_button.blockSignals(False)
         self.library_sidebar.setVisible(not active)
         self.sidebar_toggle_button.setVisible(not active and self._current_page == "player")
-        if self._sidebar_animation is not None:
-            self._sidebar_animation.stop()
-            self._sidebar_animation = None
-        self.sidebar_holder.setMaximumWidth(SIDEBAR_WIDTH if self._sidebar_expanded else 0)
         self.sidebar_holder.setVisible(not active and self._sidebar_expanded)
         for widget in (self.source_tile, self.target_tile, self.timeline, self.stage_status):
             widget.setVisible(not active)
@@ -4950,6 +4998,8 @@ class MainWindow(QMainWindow):
         self._sync_lyrics_presentation()
         if active:
             self.listening_view.setFocus()
+        if outgoing is not None:
+            self._page_transition.dissolve(*outgoing, direction=-9 if active else 9, duration=230)
 
     def _toggle_sidebar(self) -> None:
         if self.listen_button.isChecked():
@@ -4962,29 +5012,83 @@ class MainWindow(QMainWindow):
         self.sidebar_toggle_button.setText("收起右栏" if visible else "展开右栏")
         if persist:
             self.settings.setValue("ui/sidebar_visible", visible)
-        if self._sidebar_animation is not None:
-            self._sidebar_animation.stop()
-            self._sidebar_animation = None
-        holder = self.sidebar_holder
-        if not animate:
-            holder.setMaximumWidth(SIDEBAR_WIDTH if visible else 0)
-            holder.setVisible(visible)
+        self._animate_sidebar(self.sidebar_holder, visible, animate=animate)
+
+    def _animate_sidebar(self, panel: QWidget, visible: bool, *, animate: bool) -> None:
+        layer = self._sidebar_transition
+        if self._moving_sidebar is not panel:
+            self._settle_sidebar()
+        if not (animate and self._motion_preferences.enabled and self.player_page.isVisible()):
+            self._settle_sidebar()
+            panel.setVisible(visible)
             return
-        if visible:
-            holder.setVisible(True)
-            holder.setMaximumWidth(0)
-            start, end = 0, SIDEBAR_WIDTH
-        else:
-            start, end = holder.maximumWidth(), 0
-        animation = QPropertyAnimation(holder, b"maximumWidth", self)
-        animation.setDuration(180)
-        animation.setStartValue(start)
-        animation.setEndValue(end)
-        animation.setEasingCurve(QEasingCurve.InOutCubic)
-        if not visible:
-            animation.finished.connect(lambda: holder.setVisible(False))
-        animation.start()
-        self._sidebar_animation = animation
+
+        start = float(layer.animation.currentValue()) if self._moving_sidebar is panel else float(
+            not panel.isHidden()
+        )
+        end = float(visible)
+        if start == end:
+            if self._moving_sidebar is panel:
+                self._sidebar_destination = visible
+                self._settle_sidebar()
+            else:
+                panel.setVisible(visible)
+            return
+
+        layout = self.player_page.layout()
+        if self._moving_sidebar is None:
+            self._page_transition.clear()
+            self._hide_track_preview()
+            left = panel is self.library_sidebar
+            layout.activate()
+            current = self._player_center.geometry()
+            width = LIBRARY_WIDTH if left else SIDEBAR_WIDTH
+            if visible:
+                closed = current
+                opened = current.adjusted(width, 0, 0, 0) if left else current.adjusted(0, 0, -width, 0)
+            else:
+                opened = current
+                closed = current.adjusted(-width, 0, 0, 0) if left else current.adjusted(0, 0, width, 0)
+            if opened.isEmpty():
+                panel.setVisible(visible)
+                return
+
+            self.wallpaper.transition_active = True
+            self.wallpaper.sync()
+            layout.setEnabled(False)
+            panel.resize(width, current.height())
+            if panel.layout() is not None:
+                panel.layout().activate()
+            picture = capture_content(panel)
+            panel.hide()
+            if picture.isNull():
+                layout.setEnabled(True)
+                panel.setVisible(visible)
+                self.wallpaper.transition_active = False
+                self.wallpaper.sync()
+                return
+            layer.capture(closed, opened, picture, left)
+            self.timeline.set_interactive_resize(True)
+            self._moving_sidebar = panel
+
+        self._sidebar_destination = visible
+        layer.play(start, end, max(70, round(230 * abs(end - start))))
+        layer._update_frame(start)
+
+    def _settle_sidebar(self) -> None:
+        panel = self._moving_sidebar
+        if panel is None:
+            return
+        self._moving_sidebar = None
+        self._sidebar_transition.clear()
+        self.timeline.set_interactive_resize(False)
+        layout = self.player_page.layout()
+        layout.setEnabled(True)
+        panel.setVisible(self._sidebar_destination)
+        layout.invalidate()
+        layout.activate()
+        self.wallpaper.transition_active = False
+        self.wallpaper.sync()
 
     # 托盘与关闭
 

@@ -372,7 +372,7 @@ QWidget#Sidebar QLineEdit, QWidget#Sidebar QComboBox, QWidget#Sidebar QDoubleSpi
 QWidget#Sidebar QPushButton:!hover:!checked:!disabled, QWidget#LibrarySidebar QPushButton:!hover:!checked:!disabled {
     border-color: transparent;
 }
-QWidget#LibrarySidebar QListWidget#TrackList::item:selected {
+QWidget#LibrarySidebar QListView#TrackList::item:selected {
     background: rgba(110,152,230,38); border-radius: 10px;
 }
 QScrollBar:vertical { width: 7px; background: transparent; }

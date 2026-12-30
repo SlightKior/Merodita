@@ -27,8 +27,8 @@ def test_shuffle_display_and_playback(tmp_path):
         assert before != order and sorted(order) == sorted(ids)
         assert order[0] == current and win._playhead_ms == 44
         assert panel.isVisible() and panel.reshuffle.isVisible()
-        assert [panel.rows.topLevelItem(i).data(0, Qt.UserRole) for i in range(6)] == order
-        assert [win.track_list.item(i).data(TRACK_ID_ROLE) for i in range(6)] == order
+        assert [panel.rows.model().index(i, 0).data(Qt.UserRole) for i in range(6)] == order
+        assert [win.track_list.model().index(i, 0).data(TRACK_ID_ROLE) for i in range(6)] == order
         assert win._prefetch_candidates()[0].id == order[1]
         win._populate_drawer()
         drawer = win.immersive_page.drawer
@@ -36,7 +36,7 @@ def test_shuffle_display_and_playback(tmp_path):
         win._next_track()
         _wait(app, lambda: not win._render_pending)
         assert win._current_track.id == order[1]
-        assert panel.rows.indexOfTopLevelItem(panel.rows.currentItem()) == 1
+        assert panel.rows.currentIndex().row() == 1
         win._queue_add_next(order[1])
         win._next_track()
         assert win._current_row() == 2

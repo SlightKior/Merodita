@@ -3,24 +3,28 @@
 <p align="center">用一副耳机，在同一首歌里听出不同耳机的调音差异。</p>
 
 <p align="center">
-  <strong>4.7.0 Propinquitās</strong> · Windows 10 / 11 x64<br>
-  <a href="https://github.com/SlightKior/Merodita/releases/tag/v4.7.0"><strong>下载 4.7.0</strong></a>　·　
+  <strong>4.7.4 Propinquitās</strong> · Windows 10 / 11 x64<br>
+  <a href="https://github.com/SlightKior/Merodita/releases/tag/v4.7.4"><strong>下载 4.7.4</strong></a>　·　
   <a href="USER_GUIDE.txt">使用指南</a>
 </p>
 
 <!-- 每次发布时替换 docs/screenshots/ 中的同名图片。仅最新版展示截图，历史版本保留文字介绍。 -->
 
-![Merodita 4.7.0 聆听布局中的选中歌词与时间跳转按钮](docs/screenshots/lyrics-browse-470.png)
+![Merodita 4.7.4 专业布局与展开后的右侧栏](docs/screenshots/sidebar-474.png)
 
 Merodita 是一款支持离线使用的 Windows 本地音乐播放器。选择正在佩戴的耳机和想试听的型号，它会根据两条频响曲线的差异对音乐做补偿。播放时点击 **A/B 原声**，就能在同一段音乐里对比人声、低频和高频的变化。
 
-## 4.7.0 Propinquitās
+## 4.7.4 Propinquitās
 
-- **浏览歌词。** 滚轮移动选中行，时间标显示该句位置。点击时间标或按 Enter 跳转，停止浏览后自动回到正在播放的歌词。
-- **滚动和切页。** 鼠标滚轮连转时连续推进，反向时立即改向。触控板使用像素滚动。设置按需加载，未变更的选项在应用时跳过重复刷新。
-- **设置 → 关于。** 查看当前版本、手动检查 GitHub 更新，或打开项目主页。
+- **右栏更流畅。** 右栏和主界面同步改变宽度，展开和收起期间复用时间轴波形，减少逐帧重绘造成的卡顿。
+- **应用内更新。** 在「设置 → 关于」查看 GitHub 发布说明。确认后，安装版会校验安装包、备份资料库和设置，并原地升级。
 
-[版本说明与性能测量](docs/RELEASE_4.7.0.md)
+## 之前的 4.7.x 改进
+
+- **4.7.3**：主界面和侧栏同步过渡，为聆听、素材库、设置和歌单切换加入衔接动画。
+- **4.7.2**：优化歌单和素材库滚动，为聆听模式左侧歌单加入展开动画。
+- **4.7.1**：改善选歌和耳机选择器的滚轮响应。
+- **4.7.0**：歌词浏览增加选中指示和时间跳转，改善列表滚动和切页响应。
 
 ## 第一次试听
 
@@ -156,11 +160,11 @@ foreach ($mode in 'onedir', 'onefile') {
 }
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
 if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
-Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.7.1.exe
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.7.4.exe
 Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 
-安装脚本读取 `release_build\onedir\dist\Merodita` 整个目录。安装包和便携版均放在 `release`，发布前还需生成 SHA-256 校验文件。
+安装脚本读取 `release_build\onedir\dist\Merodita` 整个目录。安装包和便携版均放在 `release`，发布前还需生成 SHA-256 校验文件。 GitHub 正式版须附上对应版本的 `MeroditaSetup-<版本>.exe` 和发布说明。安装版通过「设置 → 关于」读取说明，用户确认后下载并校验 GitHub 提供的 SHA-256 摘要；便携版可在同处打开发布页。
 
 ### 目录结构
 

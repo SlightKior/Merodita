@@ -158,7 +158,7 @@ def test_listening_album_lyrics_wallpaper_and_restore(tmp_path):
         win._on_timeline_seek(2200)
         win.listen_button.click()
         view = win.listening_view
-        _pump(app, 100)
+        _wait(app, lambda: win._page_transition.isHidden(), 2)
         assert view.isVisible() and view._current_index == 1
         assert not win.library_sidebar.isVisible() and not win.sidebar_holder.isVisible()
         assert win.settings.value("beaute/listening", type=bool)
@@ -175,11 +175,13 @@ def test_listening_album_lyrics_wallpaper_and_restore(tmp_path):
             assert artwork.width() == artwork.height()
             assert artwork.center().x() < view.width() / 2 < lyrics.center().x()
         QTest.mouseClick(view, Qt.LeftButton, pos=artwork.center().toPoint())
-        _pump(app, 80)
-        assert win.library_sidebar.isVisible() and win._playhead_ms == 2200
+        assert win._sidebar_transition.isVisible()
+        _wait(app, lambda: not win._sidebar_transition.isVisible(), 2)
+        assert win.library_sidebar.isVisible()
+        assert win._playhead_ms == 2200
         assert view._content_geometry()[0].right() < view._content_geometry()[1].left()
         win.listening_library_button.click()
-        _pump(app, 80)
+        _wait(app, lambda: not win._sidebar_transition.isVisible(), 2)
         line = dict(view._hit_lines)[2]
         QTest.mouseClick(view, Qt.LeftButton, pos=line.center().toPoint())
         assert win._playhead_ms == 3500
@@ -190,6 +192,7 @@ def test_listening_album_lyrics_wallpaper_and_restore(tmp_path):
         assert not view.isVisible() and win.wallpaper.suspended
         win._show_page("player")
         assert view.isVisible() and not win.wallpaper.suspended
+        _wait(app, lambda: not win._page_transition.isVisible(), 2)
         _app("classic", 16)
         win._sync_interface_style()
         win._apply_appearance()
@@ -200,6 +203,42 @@ def test_listening_album_lyrics_wallpaper_and_restore(tmp_path):
         QTest.keyClick(view, Qt.Key_Escape)
         assert win.library_sidebar.isVisible() and win.sidebar_holder.isVisible()
         assert win.album_tile.isVisible() and not view._timer.isActive()
+    finally:
+        _close(app, win, repo)
+        _app()
+
+
+def test_right_sidebar_and_center_animate_together_and_reverse(tmp_path):
+    app = _app()
+    win, repo, *_ = _window(tmp_path, app)
+    try:
+        win._set_sidebar_visible(False, animate=False, persist=False)
+        _pump(app, 35)
+        wide = win.stage.width()
+        win.sidebar_toggle_button.click()
+        layer = win._sidebar_transition
+        _wait(app, lambda: layer.animation.currentValue() is not None
+              and 0.1 < layer.animation.currentValue() < 0.9, 2)
+        assert layer.isVisible()
+        position = layer.animation.currentValue()
+        painted = layer.center_rect(position)
+        closed, opened = layer.ends
+        assert opened.width() < painted.width() < closed.width()
+        assert painted.x() == closed.x()
+
+        win.sidebar_toggle_button.click()
+        assert layer.center_rect(layer.animation.currentValue()) == painted
+        _wait(app, lambda: not win._sidebar_transition.isVisible(), 2)
+        assert win.sidebar_holder.isHidden() and win.stage.width() == wide
+
+        win.sidebar_toggle_button.click()
+        _wait(app, lambda: not win._sidebar_transition.isVisible(), 2)
+        assert win.sidebar_holder.isVisible() and win.stage.width() < wide
+
+        win._motion_preferences = replace(win._motion_preferences, enabled=False)
+        win._apply_motion_preferences()
+        win.sidebar_toggle_button.click()
+        assert win.sidebar_holder.isHidden() and win._sidebar_transition.isHidden()
     finally:
         _close(app, win, repo)
         _app()
@@ -388,19 +427,20 @@ def test_listening_queue_toggle_and_select(tmp_path, monkeypatch):
         win.queue_button.click()
         panel = win.queue_panel
         _pump(app, 220)
-        assert panel.isVisible() and panel.rows.topLevelItemCount() == 2
-        assert panel.rows.currentItem().data(0, Qt.UserRole) == ids[0]
+        assert panel.isVisible() and panel.rows.model().rowCount() == 2
+        assert panel.rows.currentIndex().data(Qt.UserRole) == ids[0]
         QTest.keyClick(panel.rows, Qt.Key_Escape)
-        assert not panel.isVisible()
+        _wait(app, lambda: not panel.isVisible(), 2)
         win.queue_button.click()
         win.queue_button.click()
-        assert not panel.isVisible()
+        _wait(app, lambda: not panel.isVisible(), 2)
         calls = []
         monkeypatch.setattr(win, "_load_track", lambda tid, autoplay: calls.append((tid, autoplay)))
         win.queue_button.click()
-        row = panel.rows.topLevelItem(win._queue_ids.index(ids[1]))
-        QTest.mouseClick(panel.rows.viewport(), Qt.LeftButton, pos=panel.rows.visualItemRect(row).center())
-        assert calls == [(ids[1], True)] and not panel.isVisible()
+        row = panel.rows.model().index(win._queue_ids.index(ids[1]), 0)
+        QTest.mouseClick(panel.rows.viewport(), Qt.LeftButton, pos=panel.rows.visualRect(row).center())
+        assert calls == [(ids[1], True)]
+        _wait(app, lambda: not panel.isVisible(), 2)
         win.queue_button.click()
         win.listen_button.click()
         assert not panel.isVisible() and not win.queue_button.isVisible()

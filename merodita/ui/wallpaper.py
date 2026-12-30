@@ -128,6 +128,11 @@ class Wallpaper(QWidget):
         self.colors = PALETTES["初见"]
         self.suspended = False
         self.picker_open = False
+        self.transition_active = False
+        self._scroll_idle = QTimer(self)
+        self._scroll_idle.setSingleShot(True)
+        self._scroll_idle.setInterval(100)
+        self._scroll_idle.timeout.connect(self.sync)
         self.fade = PaintFade(self, 950)
         self.protection = 0.0
         self.clock = QTimer(self)
@@ -260,6 +265,12 @@ class Wallpaper(QWidget):
         self.original = QImage()
         self.fade.clear()
 
+    def yield_to_scroll(self):
+        was_scrolling = self._scroll_idle.isActive()
+        self._scroll_idle.start()
+        if not was_scrolling:
+            self.sync()
+
     def sync(self):
         visible = (not self.suspended and not self.picker_open and self.isVisible()
                    and not self.window().isMinimized() and not self.error)
@@ -279,7 +290,8 @@ class Wallpaper(QWidget):
                         decoder.setPaused(True)
                     else:
                         decoder.pause()
-        if active and self.options.mode in ANIMATED:
+        paint_motion = active and not self.transition_active and not self._scroll_idle.isActive()
+        if paint_motion and self.options.mode in ANIMATED:
             interval = round(1000 / self.options.fps)
             if not self.clock.isActive():
                 self.last_tick = time.monotonic()

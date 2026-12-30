@@ -59,6 +59,31 @@ def test_continuous_wheel_accumulates_and_reverses_from_visible_position():
         listing.close()
 
 
+def test_custom_wheel_distance_preserves_trackpad_pixels_and_disabled_motion():
+    app = QApplication.instance() or QApplication([])
+    guard = install_wheel_guard(app)
+    listing = QListWidget()
+    listing.wheel_notch_pixels = 72
+    listing.addItems([str(i) for i in range(300)])
+    listing.resize(380, 300)
+    listing.show()
+    app.processEvents()
+    bar = listing.verticalScrollBar()
+    try:
+        guard.set_motion_enabled(True)
+        _send_wheel(listing.viewport(), -120)
+        QTest.qWait(220)
+        assert bar.value() == 72
+        _send_wheel(listing.viewport(), pixels=-14)
+        assert bar.value() == 86
+        guard.set_motion_enabled(False)
+        _send_wheel(listing.viewport(), -120)
+        assert bar.value() == 158
+    finally:
+        guard.set_motion_enabled(True)
+        listing.close()
+
+
 def test_wheel_keeps_fractional_steps_after_subpixel_input():
     app = QApplication.instance() or QApplication([])
     bar = QScrollBar()
@@ -94,3 +119,26 @@ def test_wheel_produces_frames_during_a_rapid_input_burst():
     assert len(frames) >= 3 and frames == sorted(frames)
     QTest.qWait(200)
     assert bar.value() == len(events) * 18
+
+def test_waveform_reuses_raster_during_sidebar_reflow(tmp_path):
+    import numpy as np
+
+    from merodita.audio_io import WaveformData
+    from merodita.ui.widgets import WaveformTimeline
+
+    app = QApplication.instance() or QApplication([])
+    timeline = WaveformTimeline()
+    amplitudes = np.linspace(0.1, 0.9, 120, dtype=np.float32)
+    timeline.set_waveform(1000, WaveformData(-amplitudes, amplitudes, len(amplitudes)))
+    timeline.resize(600, 122)
+    area = timeline._usable_rect()
+    initial = timeline._mist_bars(area)
+    timeline.set_interactive_resize(True)
+    timeline.resize(450, 122)
+    assert timeline._mist_bars(timeline._usable_rect()) is initial
+    timeline.set_interactive_resize(False)
+    final = timeline._mist_bars(timeline._usable_rect())
+    assert final is not initial
+    assert final[0].deviceIndependentSize().width() < initial[0].deviceIndependentSize().width()
+    timeline.close()
+    app.processEvents()

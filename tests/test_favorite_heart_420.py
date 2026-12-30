@@ -117,9 +117,9 @@ def test_favorite_is_next_to_transport_and_uses_filled_red_netease_style_heart(
         # Interior is solid HEART_RED rather than the old thin text glyph.
         assert liked.pixelColor(18, 18).name().upper() == HEART_RED
         row = next(
-            win.track_list.item(i)
-            for i in range(win.track_list.count())
-            if win.track_list.item(i).data(ui.TRACK_ID_ROLE) == track_id
+            win.track_list.model().index(i, 0)
+            for i in range(win.track_list.model().rowCount())
+            if win.track_list.model().index(i, 0).data(ui.TRACK_ID_ROLE) == track_id
         )
         assert row.data(ui.TRACK_FAVORITE_ROLE) is True
 
@@ -129,9 +129,9 @@ def test_favorite_is_next_to_transport_and_uses_filled_red_netease_style_heart(
         assert repo.get_track(track_id).favorite is False
         assert _red_pixels(_render(favorite)) == 0
         row = next(
-            win.track_list.item(i)
-            for i in range(win.track_list.count())
-            if win.track_list.item(i).data(ui.TRACK_ID_ROLE) == track_id
+            win.track_list.model().index(i, 0)
+            for i in range(win.track_list.model().rowCount())
+            if win.track_list.model().index(i, 0).data(ui.TRACK_ID_ROLE) == track_id
         )
         assert row.data(ui.TRACK_FAVORITE_ROLE) is False
     finally:

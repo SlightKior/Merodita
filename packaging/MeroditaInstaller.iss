@@ -1,7 +1,9 @@
 #pragma codepage 65001
 
 #define AppName "Merodita 云试听"
-#define AppVersion "4.7.1"
+#ifndef AppVersion
+#define AppVersion "4.7.4"
+#endif
 #define AppPublisher "Merodita"
 #define AppExeName "Merodita.exe"
 
@@ -70,4 +72,46 @@ Name: "{group}\卸载 {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\Merodita.ico"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExeName}"; Description: "启动 {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExeName}"; Description: "启动 {#AppName}"; Flags: nowait postinstall skipifsilent; Check: not IsMeroditaUpdate
+
+
+; The app downloads and verifies the setup, then exits normally after launching it.
+; Wait for that process to release the executable, database and audio devices.
+Filename: "{app}\{#AppExeName}"; Flags: nowait skipifdoesntexist; Check: IsMeroditaUpdate
+
+[Code]
+function OpenProcess(Access: LongWord; Inherit: Boolean; ProcessId: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function UpdateProcessId: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:MERODITAUPDATEPID|0}'), 0);
+end;
+
+function IsMeroditaUpdate: Boolean;
+begin
+  Result := UpdateProcessId > 0;
+end;
+
+function InitializeSetup: Boolean;
+var
+  AppProcess: THandle;
+begin
+  Result := True;
+  if not IsMeroditaUpdate then
+    exit;
+  AppProcess := OpenProcess($00100000, False, UpdateProcessId);
+  if AppProcess = 0 then
+    exit;
+  try
+    Result := WaitForSingleObject(AppProcess, 30000) = 0;
+  finally
+    CloseHandle(AppProcess);
+  end;
+  if not Result then
+    MsgBox('Merodita 尚未退出。请关闭应用后重试更新。', mbError, MB_OK);
+end;

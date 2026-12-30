@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from PySide6.QtCore import QPoint, QRectF, Qt
+from PySide6.QtCore import QPersistentModelIndex, QPoint, QRectF, Qt
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -98,8 +98,8 @@ def test_missing_headphone_photo_draws_only_the_centered_name() -> None:
 def test_song_heart_click_enlarged_target_and_real_favorite_toggle(tmp_path: Path) -> None:
     app, repo, win, ids = _window_with_tracks(tmp_path)
     try:
-        item = win.track_list.item(0)
-        rect = win.track_list.visualItemRect(item)
+        item = win.track_list.model().index(0, 0)
+        rect = win.track_list.visualRect(item)
         heart = track_heart_rect(QRectF(rect))
         assert (heart.width(), heart.height()) == (32, 32)
         # A point left of the old 24 x 22 target still toggles favorite.
@@ -125,22 +125,22 @@ def test_song_heart_click_enlarged_target_and_real_favorite_toggle(tmp_path: Pat
 def test_song_heart_keeps_a_pressed_click_when_rows_are_rebuilt(tmp_path: Path) -> None:
     app, repo, win, ids = _window_with_tracks(tmp_path)
     try:
-        item = win.track_list.item(0)
-        rect = win.track_list.visualItemRect(item)
+        item = win.track_list.model().index(0, 0)
+        rect = win.track_list.visualRect(item)
         point = track_heart_rect(QRectF(rect)).center().toPoint()
         track_id = int(item.data(TRACK_ID_ROLE))
         assert not repo.get_track(track_id).favorite
         QTest.mousePress(win.track_list.viewport(), Qt.MouseButton.LeftButton, pos=point)
-        # Search, filtering or a playback refresh can replace every item
-        # while the mouse button is held down.
+        pressed = QPersistentModelIndex(item)
+        # Filtering can reset the model while the mouse button is held down.
         win._rebuild_track_list()
         app.processEvents()
-        assert win.track_list.item(0) is not item
+        assert not pressed.isValid()
         QTest.mouseRelease(win.track_list.viewport(), Qt.MouseButton.LeftButton, pos=point)
         app.processEvents()
         assert repo.get_track(track_id).favorite is True
-        assert win.track_list.item(0).data(TRACK_ID_ROLE) == track_id
-        assert win.track_list.item(0).data(TRACK_FAVORITE_ROLE) is True
+        assert win.track_list.model().index(0, 0).data(TRACK_ID_ROLE) == track_id
+        assert win.track_list.model().index(0, 0).data(TRACK_FAVORITE_ROLE) is True
     finally:
         win._shutdown_resources()
         win.close()
@@ -155,21 +155,21 @@ def test_favorite_heart_updates_every_duplicate_row_in_the_play_queue(tmp_path: 
         win._queue_ids = [ids[0], ids[0], ids[0]]
         win._rebuild_track_list()
         app.processEvents()
-        assert win.track_list.count() == 3
+        assert win.track_list.model().rowCount() == 3
         row = 1
-        rect = win.track_list.visualItemRect(win.track_list.item(row))
+        rect = win.track_list.visualRect(win.track_list.model().index(row, 0))
         point = track_heart_rect(QRectF(rect)).center().toPoint()
         QTest.mouseClick(win.track_list.viewport(), Qt.MouseButton.LeftButton, pos=point)
         app.processEvents()
         assert repo.get_track(ids[0]).favorite is True
         assert [
-            win.track_list.item(i).data(TRACK_FAVORITE_ROLE) for i in range(3)
+            win.track_list.model().index(i, 0).data(TRACK_FAVORITE_ROLE) for i in range(3)
         ] == [True, True, True]
         QTest.mouseClick(win.track_list.viewport(), Qt.MouseButton.LeftButton, pos=point)
         app.processEvents()
         assert repo.get_track(ids[0]).favorite is False
         assert [
-            win.track_list.item(i).data(TRACK_FAVORITE_ROLE) for i in range(3)
+            win.track_list.model().index(i, 0).data(TRACK_FAVORITE_ROLE) for i in range(3)
         ] == [False, False, False]
     finally:
         win._shutdown_resources()

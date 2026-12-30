@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .micro_motion import StackTransition
 from ..audio_fx import (
     CROSSFEED_PRESET_LABELS,
     CROSSFEED_PRESET_VALUES,
@@ -730,6 +731,8 @@ class PluginWorkspace(QWidget):
         ]
         for page in self.pages:
             self._detail.addWidget(page)
+        self.motion_enabled = True
+        self.detail_transition = StackTransition(self._detail, lambda: self.motion_enabled)
         self.crossfeed_page.apply_requested.connect(
             lambda payload: self.fx_apply_requested.emit("crossfeed", payload)
         )

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .micro_motion import StackTransition
 from ..autoeq import AutoEQService
 from ..curves import format_frequency, load_curve_file
 from ..db import Repository
@@ -200,14 +201,18 @@ class LibraryDialog(FramelessDialog):
         self.tabs = QTabWidget()
         root.addWidget(self.tabs, 1)
         self._build_curves_tab()
-        self._build_photos_tab()
-        self._build_covers_tab()
+        self._photos_page = QWidget()
+        self._covers_page = QWidget()
+        self.tabs.addTab(self._photos_page, "耳机照片")
+        self.tabs.addTab(self._covers_page, "专辑封面")
         self._build_autoeq_tab()
         for index, kind in enumerate(("curve", "photo", "albums", "settings")):
             self.tabs.setTabIcon(index, navigation_icon(kind, selected="accent"))
         self.tabs.setCurrentIndex(max(0, min(3, tab_index)))
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self._ensure_tab(self.tabs.currentIndex())
+        self.motion_enabled = True
+        self.tab_transition = StackTransition(self.tabs, lambda: self.motion_enabled)
 
     # 曲线页
 
@@ -320,8 +325,12 @@ class LibraryDialog(FramelessDialog):
             if index == 0:
                 self._refresh_curves()
             elif index == 1:
+                if not self._tab_loaded[1]:
+                    self._build_photos_tab()
                 self._refresh_photos()
             elif index == 2:
+                if not self._tab_loaded[2]:
+                    self._build_covers_tab()
                 self._refresh_covers()
         self._tab_loaded[index] = True
         self._tab_dirty[index] = False
@@ -497,8 +506,7 @@ class LibraryDialog(FramelessDialog):
     # 照片页
 
     def _build_photos_tab(self) -> None:
-        page = QWidget()
-        page_layout = QVBoxLayout(page)
+        page_layout = QVBoxLayout(self._photos_page)
         page_layout.setContentsMargins(16, 16, 16, 16)
         page_layout.setSpacing(12)
 
@@ -546,6 +554,8 @@ class LibraryDialog(FramelessDialog):
         self.photo_list = QListWidget()
         self.photo_list.setObjectName("LibraryGrid")
         self.photo_list.setViewMode(QListWidget.IconMode)
+        self.photo_list.setVerticalScrollMode(QListWidget.ScrollPerPixel)
+        self.photo_list.wheel_notch_pixels = 72
         self.photo_list.setIconSize(QSize(150, 150))
         self.photo_list.setGridSize(QSize(196, 214))
         self.photo_list.setResizeMode(QListWidget.Adjust)
@@ -582,7 +592,6 @@ class LibraryDialog(FramelessDialog):
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 0)
         page_layout.addWidget(splitter, 1)
-        self.tabs.addTab(page, "耳机照片")
 
     def _refresh_photos(self) -> None:
         selected_id = self._selected_photo_id()
@@ -774,8 +783,7 @@ class LibraryDialog(FramelessDialog):
     # 封面页
 
     def _build_covers_tab(self) -> None:
-        page = QWidget()
-        page_layout = QVBoxLayout(page)
+        page_layout = QVBoxLayout(self._covers_page)
         page_layout.setContentsMargins(16, 16, 16, 16)
         page_layout.setSpacing(12)
         toolbar = QHBoxLayout()
@@ -799,6 +807,8 @@ class LibraryDialog(FramelessDialog):
         self.cover_list = QListWidget()
         self.cover_list.setObjectName("LibraryGrid")
         self.cover_list.setViewMode(QListWidget.IconMode)
+        self.cover_list.setVerticalScrollMode(QListWidget.ScrollPerPixel)
+        self.cover_list.wheel_notch_pixels = 72
         self.cover_list.setIconSize(QSize(170, 170))
         self.cover_list.setGridSize(QSize(220, 246))
         self.cover_list.setResizeMode(QListWidget.Adjust)
@@ -809,7 +819,6 @@ class LibraryDialog(FramelessDialog):
         self.cover_list.setSpacing(8)
         self.cover_list.itemSelectionChanged.connect(self._cover_selection_changed)
         page_layout.addWidget(self.cover_list, 1)
-        self.tabs.addTab(page, "专辑封面")
 
     def _refresh_covers(self) -> None:
         selected_id = self._selected_cover_id()

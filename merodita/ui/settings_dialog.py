@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .micro_motion import StackTransition
 from ..paths import AppPaths, package_asset
 from .about_page import AboutPage
 from .appearance_editor import AppearanceEditor
@@ -103,6 +104,7 @@ class SettingsDialog(FramelessDialog):
         root.addWidget(self.window_bar)
 
         self.tabs = QTabWidget()
+        self.tabs.tabBar().hide()
         self.tabs.setObjectName("SettingsTabs")
         body = QHBoxLayout()
         body.setSpacing(18)
@@ -387,7 +389,6 @@ class SettingsDialog(FramelessDialog):
         self.tabs.currentChanged.connect(self._load_tab)
         self.about_page = AboutPage()
         self.tabs.addTab(self.about_page, "关于")
-        self.tabs.tabBar().hide()
         for index in range(self.tabs.count()):
             self.navigation.addItem(self.tabs.tabText(index))
             height = self.navigation.fontMetrics().height() + 18
@@ -395,6 +396,7 @@ class SettingsDialog(FramelessDialog):
         self.navigation.currentRowChanged.connect(self.tabs.setCurrentIndex)
         self.tabs.currentChanged.connect(self.navigation.setCurrentRow)
         self.navigation.setCurrentRow(0)
+        self.tab_transition = StackTransition(self.tabs, lambda: self._motion_preferences.enabled)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.ok_button = buttons.button(QDialogButtonBox.Ok)

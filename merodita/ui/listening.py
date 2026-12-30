@@ -2,11 +2,11 @@
 from functools import lru_cache
 
 import numpy as np
-from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QEasingCurve, QEvent, QPoint, QPropertyAnimation, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHeaderView, QHBoxLayout, QLabel, QPushButton, QSlider, QToolButton, QToolTip,
-    QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QTreeView, QVBoxLayout,
 )
 
 from .theme import COLORS
@@ -222,6 +222,49 @@ class ListeningIcon(QToolButton):
         painter.end()
 
 
+class ListeningQueueModel(QAbstractTableModel):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.tracks = []
+        self.current = -1
+
+    def replace(self, tracks, current):
+        self.beginResetModel()
+        self.tracks = tracks
+        self.current = current
+        self.endResetModel()
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.tracks)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else 4
+
+    def data(self, index, role=Qt.DisplayRole):
+        if not index.isValid():
+            return None
+        row, column = index.row(), index.column()
+        track = self.tracks[row]
+        if role == Qt.DisplayRole:
+            if column == 0:
+                return "▶" if row == self.current else str(row + 1)
+            if column == 1:
+                return track.title
+            if column == 2:
+                return track.artist
+            seconds = track.duration_ms // 1000
+            return f"{seconds // 60:02}:{seconds % 60:02}"
+        if role == Qt.ToolTipRole and column in (1, 2):
+            return track.title if column == 1 else track.artist
+        if role == Qt.TextAlignmentRole and column == 0:
+            return Qt.AlignCenter
+        if role == Qt.ForegroundRole and column != 1:
+            return QColor(COLORS["text_muted"])
+        if role == Qt.UserRole:
+            return track.id
+        return None
+
+
 class ListeningQueue(QFrame):
     chosen = Signal(int)
 
@@ -239,9 +282,9 @@ class ListeningQueue(QFrame):
         self.reshuffle.setCursor(Qt.PointingHandCursor)
         header_row.addWidget(self.reshuffle)
         layout.addLayout(header_row)
-        self.rows = QTreeWidget()
+        self.rows = QTreeView()
+        self.rows.setModel(ListeningQueueModel(self.rows))
         self.rows.setAccessibleName("播放列表")
-        self.rows.setColumnCount(4)
         self.rows.setHeaderHidden(True)
         self.rows.setRootIsDecorated(False)
         self.rows.setUniformRowHeights(True)
@@ -254,80 +297,98 @@ class ListeningQueue(QFrame):
         self.rows.setColumnWidth(2, 104)
         self.rows.setColumnWidth(3, 68)
         layout.addWidget(self.rows)
-        self.rows.itemClicked.connect(self.activate)
-        self.rows.itemActivated.connect(self.activate)
+        self.rows.clicked.connect(self.activate)
+        self.rows.activated.connect(self.activate)
         self.motion = QPropertyAnimation(self, b"pos", self)
+        self.motion.finished.connect(self._finish_motion)
+        self._animate = False
+        self._closing = False
+        self._rest_position = QPoint()
         self.hide()
-        self.motion.setDuration(185)
-        self.motion.setEasingCurve(QEasingCurve.OutCubic)
 
-    def activate(self, item, column):
-        if self.isVisible():
-            self.hide()
-            self.chosen.emit(self.rows.indexOfTopLevelItem(item))
+    def activate(self, index):
+        if self.isVisible() and not self._closing:
+            self.dismiss()
+            self.chosen.emit(index.row())
 
     def populate(self, tracks, current):
         self.heading.setText(f"  播放列表   ·   {len(tracks)} 首" if tracks else "  播放列表为空")
         self.reshuffle.setEnabled(len(tracks) > 1)
-        self.rows.clear()
-        selected = None
-        for index, track in enumerate(tracks, 1):
-            active = index - 1 == current
-            seconds = track.duration_ms // 1000
-            row = QTreeWidgetItem(self.rows, [
-                "▶" if active else str(index), track.title, track.artist,
-                f"{seconds // 60:02}:{seconds % 60:02}",
-            ])
-            row.setData(0, Qt.UserRole, track.id)
-            row.setTextAlignment(0, Qt.AlignCenter)
-            row.setToolTip(1, track.title)
-            row.setToolTip(2, track.artist)
-            for column in (0, 2, 3):
-                row.setForeground(column, QColor(COLORS["text_muted"]))
-            if active:
-                selected = row
-        if selected:
-            self.rows.setCurrentItem(selected)
-            self.rows.scrollToItem(selected, QTreeWidget.PositionAtCenter)
+        model = self.rows.model()
+        model.replace(tracks, current)
+        selected = model.index(current, 0)
+        if selected.isValid():
+            self.rows.setCurrentIndex(selected)
+            self.rows.scrollTo(selected, QTreeView.PositionAtCenter)
 
     def open_queue(self, tracks, current, animate):
+        if self._closing:
+            self._closing = False
+            self._slide(self.pos(), self._rest_position, 125, QEasingCurve.OutCubic)
+            return
+        self._animate = animate
         self.setStyleSheet(f"""
             #ListeningQueue {{ background: {COLORS['panel']}; border: 1px solid {COLORS['border']}; border-radius: 18px; }}
             #ListeningQueue QLabel {{ font-size: 17px; font-weight: 600; color: {COLORS['text']}; background: transparent; }}
-            #ListeningQueue QTreeWidget {{ background: transparent; color: {COLORS['text']}; border: none; outline: none; }}
-            #ListeningQueue QTreeWidget::item {{ height: 44px; border: none; }}
-            #ListeningQueue QTreeWidget::item:hover {{ background: {COLORS['border']}; }}
-            #ListeningQueue QTreeWidget::item:selected {{ background: {COLORS['accent']}; color: {COLORS['accent_text']}; }}
+            #ListeningQueue QTreeView {{ background: transparent; color: {COLORS['text']}; border: none; outline: none; }}
+            #ListeningQueue QTreeView::item {{ height: 44px; border: none; }}
+            #ListeningQueue QTreeView::item:hover {{ background: {COLORS['border']}; }}
+            #ListeningQueue QTreeView::item:selected {{ background: {COLORS['accent']}; color: {COLORS['accent_text']}; }}
         """)
         point = self.anchor.mapTo(self.parentWidget(), QPoint(self.anchor.width(), -14))
         self.resize(min(460, point.x() - 12), min(point.y() - 20, 102 + 44 * min(10, max(1, len(tracks)))))
-        end = point - QPoint(self.width(), self.height())
-        self.move(end)
+        end = self._rest_position = point - QPoint(self.width(), self.height())
+        start = end + QPoint(0, 18) if animate else end
+        self.move(start)
+        self.populate(tracks, current)
         self.show()
         self.raise_()
-        self.populate(tracks, current)
         self.rows.setFocus()
         QApplication.instance().installEventFilter(self)
         if animate:
-            self.motion.setStartValue(end + QPoint(0, 18))
-            self.motion.setEndValue(end)
-            self.motion.start()
+            self._slide(start, end, 185, QEasingCurve.OutCubic)
+
+    def dismiss(self):
+        if not self._animate:
+            self.hide()
+        elif not self._closing:
+            self._closing = True
+            self._slide(self.pos(), self._rest_position + QPoint(0, 18), 140, QEasingCurve.InCubic)
+
+    def _slide(self, start, end, duration, easing):
+        self.motion.stop()
+        self.motion.setDuration(duration)
+        self.motion.setEasingCurve(easing)
+        self.motion.setStartValue(start)
+        self.motion.setEndValue(end)
+        self.motion.start()
+
+    def _finish_motion(self):
+        if self._closing:
+            self.hide()
 
     def hideEvent(self, event):
         QApplication.instance().removeEventFilter(self)
         self.motion.stop()
+        self._closing = False
         super().hideEvent(event)
+
+    def toggle_close(self):
+        if self.isVisible() and not self._closing:
+            self.dismiss()
+            return True
+        return False
 
     def eventFilter(self, obj, event):
         kind = event.type()
         if kind == QEvent.KeyPress and event.key() == Qt.Key_Escape:
-            self.hide()
+            self.dismiss()
             self.anchor.setFocus()
             return True
         if kind == QEvent.MouseButtonPress:
             point = event.globalPosition().toPoint()
             if not any(w.rect().contains(w.mapFromGlobal(point)) for w in (self, self.anchor)):
-                self.hide()
+                self.dismiss()
         if obj is self.parentWidget() and kind in (QEvent.Resize, QEvent.WindowDeactivate):
             self.hide()
         return False

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 from types import SimpleNamespace
@@ -17,19 +20,21 @@ from merodita.ui.settings_dialog import SettingsDialog
 @pytest.fixture
 def release_server(monkeypatch):
     response = SimpleNamespace(
-        status=200, body=b'{"tag_name":"v9.10.0"}', served=Event(), ready=Event()
+        status=200, download=b"", body=b'{"tag_name":"v9.10.0"}', served=Event(), ready=Event()
     )
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             response.served.set()
             response.ready.wait(timeout=3)
+            download = self.path == "/fixture/MeroditaSetup-9.10.0.exe"
+            body = response.download if download else response.body
             self.send_response(response.status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(response.body)))
+            self.send_header("Content-Type", "application/octet-stream" if download else "application/json")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             try:
-                self.wfile.write(response.body)
+                self.wfile.write(body)
             except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
                 pass
 
@@ -43,6 +48,7 @@ def release_server(monkeypatch):
             about_page, "LATEST_RELEASE_API",
             f"http://127.0.0.1:{server.server_port}/releases/latest",
         )
+        response.origin = f"http://127.0.0.1:{server.server_port}"
         try:
             yield response
         finally:
@@ -128,3 +134,97 @@ def test_update_timeout_enables_retry(release_server, monkeypatch):
     page.check_button.click()
     wait_for(page.check_button.isEnabled)
     assert "9.10.0" in page.status_label.text()
+
+def test_update_asset_must_match_official_release_and_digest():
+    name = "MeroditaSetup-9.10.0.exe"
+    asset = {
+        "name": name,
+        "browser_download_url": f"{about_page.REPOSITORY_URL}/releases/download/v9.10.0/{name}",
+        "size": 42,
+        "digest": "sha256:" + "a" * 64,
+    }
+    assert about_page.installer_asset({"assets": [asset]}, "v9.10.0", "9.10.0").bytes == 42
+    for field, value in (
+        ("name", "MeroditaPortable-9.10.0.exe"),
+        ("browser_download_url", "https://example.org/installer.exe"),
+        ("digest", None),
+        ("size", 0),
+    ):
+        assert about_page.installer_asset(
+            {"assets": [{**asset, field: value}]}, "v9.10.0", "9.10.0"
+        ) is None
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_release_notes_confirmation_gates_install(tmp_path, monkeypatch, release_server, corrupt):
+    from PySide6.QtWidgets import QPlainTextEdit, QPushButton
+
+    app = QApplication.instance() or QApplication([])
+    page = about_page.AboutPage()
+    payload = b"installer-payload"
+    release_server.body = json.dumps({
+        "tag_name": "v9.10.0",
+        "body": "本次发布说明：更流畅的侧栏。",
+    }).encode()
+    release_server.download = b"x" + payload[1:] if corrupt else payload
+    release_server.ready.set()
+    asset = about_page.InstallerAsset(
+        "MeroditaSetup-9.10.0.exe",
+        release_server.origin + "/fixture/MeroditaSetup-9.10.0.exe",
+        len(payload),
+        hashlib.sha256(payload).hexdigest(),
+    )
+    monkeypatch.setattr(about_page, "installed_directory", lambda: tmp_path)
+    monkeypatch.setattr(about_page, "installer_asset", lambda *_: asset)
+    calls = []
+    def install(path, directory):
+        calls.append((path.read_bytes(), directory))
+        path.unlink()
+
+    page.install_update = install
+    page.show()
+    try:
+        if corrupt:
+            page.check_button.click()
+        wait_for(lambda: page._notes is not None)
+        assert "更流畅的侧栏" in page._notes.findChild(QPlainTextEdit).toPlainText()
+        page._notes.reject()
+        assert calls == [] and page._download is None
+        page.notes_button.click()
+        confirm = next(button for button in page._notes.findChildren(QPushButton)
+                       if button.text() == "下载并安装")
+        confirm.click()
+        wait_for(lambda: page._download is None)
+        if corrupt:
+            assert calls == [] and "校验失败" in page.status_label.text()
+        else:
+            assert calls == [(payload, tmp_path)]
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_pre_update_backup_copies_committed_music_library_and_settings(tmp_path):
+    import sqlite3
+
+    from PySide6.QtCore import QSettings
+    from merodita.db import Repository
+    from merodita.updates import prepare_backup
+
+    paths = AppPaths(tmp_path)
+    paths.ensure()
+    repo = Repository(paths.db_path)
+    try:
+        playlist = repo.create_playlist("升级前的歌单")
+        settings = QSettings(str(paths.settings_path), QSettings.IniFormat)
+        settings.setValue("ui/theme", "mist_navy")
+        backup = prepare_backup(paths, repo, settings)
+        with sqlite3.connect(backup / paths.db_path.name) as copied:
+            assert copied.execute("SELECT name FROM playlists WHERE id = ?", (playlist.id,)).fetchone() == (
+                "升级前的歌单",
+            )
+        saved = QSettings(str(backup / paths.settings_path.name), QSettings.IniFormat)
+        assert saved.value("ui/theme") == "mist_navy"
+        assert repo.list_playlists()[0].id == playlist.id
+    finally:
+        repo.close()

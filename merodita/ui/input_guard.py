@@ -60,8 +60,8 @@ class WheelGuard(QObject):
             pixels.y() and abs(pixels.y()) >= abs(pixels.x())
             and event.modifiers() == Qt.KeyboardModifier.NoModifier
         )
-        smooth = (
-            self.motion_enabled and event.pixelDelta().isNull()
+        wheel_step = (
+            event.pixelDelta().isNull()
             and event.phase() == Qt.ScrollPhase.NoScrollPhase
             and event.modifiers() == Qt.KeyboardModifier.NoModifier
             and delta.y() and abs(delta.y()) >= abs(delta.x())
@@ -72,7 +72,10 @@ class WheelGuard(QObject):
             if isinstance(area, QAbstractScrollArea) and not isinstance(area, (QPlainTextEdit, QTextEdit)):
                 if area.window().windowType() == Qt.WindowType.Popup:
                     break
-                if smooth and self._scroll_area(area, delta.y()):
+                step = getattr(area, "wheel_notch_pixels", None)
+                if wheel_step and (self.motion_enabled or step is not None) and self._scroll_area(
+                    area, delta.y(), step
+                ):
                     event.accept()
                     return True
                 if pixel_scroll and isinstance(area, (QAbstractItemView, QScrollArea)):
@@ -90,7 +93,7 @@ class WheelGuard(QObject):
                         return True
                     area = area.parentWidget()
                     continue
-                if not smooth:
+                if not (wheel_step and self.motion_enabled):
                     scroll = getattr(area.verticalScrollBar(), "_wheel_scroll", None)
                     if scroll is not None:
                         scroll.stop()
@@ -114,7 +117,7 @@ class WheelGuard(QObject):
             event.ignore()
         return block_value
 
-    def _scroll_area(self, area: QAbstractScrollArea, delta: int) -> bool:
+    def _scroll_area(self, area: QAbstractScrollArea, delta: int, step: int | None) -> bool:
         if isinstance(area, QAbstractItemView):
             if area.verticalScrollMode() != QAbstractItemView.ScrollMode.ScrollPerPixel:
                 area.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
@@ -125,12 +128,18 @@ class WheelGuard(QObject):
         lines = QApplication.wheelScrollLines()
         if not lines or bar.minimum() == bar.maximum():
             return False
+        if step is None:
+            step = min(bar.pageStep(), max(1, bar.singleStep()) * lines)
+        distance = -delta * max(1, step) / 120.0
+        if not self.motion_enabled:
+            before = bar.value()
+            bar.setValue(before + round(distance))
+            return bar.value() != before
         scroll = getattr(bar, "_wheel_scroll", None)
         if scroll is None:
             scroll = bar._wheel_scroll = SmoothScroll(bar)
             self._scrolls.add(scroll)
-        step = min(bar.pageStep(), max(1, bar.singleStep()) * lines)
-        return scroll.scroll(-delta * max(1, step) / 120.0)
+        return scroll.scroll(distance)
 
 
 _guard: WheelGuard | None = None
