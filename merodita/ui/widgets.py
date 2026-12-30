@@ -1867,6 +1867,7 @@ def format_frequency_label(frequency: float) -> str:
 class WaveformTimeline(QWidget):
     seek_requested = Signal(int)
     segment_clicked = Signal(int)
+    scrubbing_changed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1879,7 +1880,8 @@ class WaveformTimeline(QWidget):
         self._playhead_ms = 0
         self._selected_index = -1
         self._target_names: dict[int | None, str] = {}
-        self._dragging = False
+        self._preview_ms: int | None = None
+        self._press_ms = 0
         self._bar_key: tuple | None = None
         self._bar_layers: tuple[QPixmap, QPixmap] | None = None
         self._interactive_resize = False
@@ -1899,19 +1901,27 @@ class WaveformTimeline(QWidget):
         self._target_names = dict(target_names)
         self.update()
 
+    @property
+    def scrubbing(self) -> bool:
+        return self._preview_ms is not None
+
+    def _display_position(self) -> int:
+        return self._playhead_ms if self._preview_ms is None else self._preview_ms
+
+    def _invalidate_playhead(self, previous: int) -> None:
+        current = self._display_position()
+        if current == previous:
+            return
+        old = self._ms_to_x(previous)
+        new = self._ms_to_x(current)
+        # The head and the waveform strip between the two positions change.
+        left, right = math.floor(min(old, new)), math.ceil(max(old, new))
+        self.update(left - 6, 0, right - left + 12, self.height())
+
     def set_playhead(self, position_ms: int) -> None:
-        position = max(0, min(self._duration_ms, int(position_ms)))
-        if position != self._playhead_ms:
-            old_position = self._playhead_ms
-            self._playhead_ms = position
-            if COLORS.get("mist"):
-                old = self._ms_to_x(old_position)
-                new = self._ms_to_x(position)
-                # Only the head and the strip between its old/new positions change.
-                left, right = math.floor(min(old, new)), math.ceil(max(old, new))
-                self.update(left - 6, 0, right - left + 12, self.height())
-            else:
-                self.update()
+        previous = self._display_position()
+        self._playhead_ms = max(0, min(self._duration_ms, int(position_ms)))
+        self._invalidate_playhead(previous)
 
     def set_selected_index(self, index: int) -> None:
         if index != self._selected_index:
@@ -1991,7 +2001,7 @@ class WaveformTimeline(QWidget):
         metrics = QFontMetrics(painter.font())
         label_height = max(30, metrics.height() + 8)
         wave = usable.adjusted(0, 5, 0, -label_height - 10)
-        head = self._ms_to_x(self._playhead_ms)
+        head = self._ms_to_x(self._display_position())
         accent = QColor(COLORS["accent"])
         if self._waveform is not None and self._waveform.bins > 0:
             future, past = self._mist_bars(wave)
@@ -2134,7 +2144,7 @@ class WaveformTimeline(QWidget):
             )
 
         # 播放头
-        playhead_x = self._ms_to_x(self._playhead_ms)
+        playhead_x = self._ms_to_x(self._display_position())
         painter.setPen(QPen(QColor(COLORS.get("transport", "#DCEAF2FA")), 1.5))
         painter.drawLine(QPointF(playhead_x, usable.top() - 1), QPointF(playhead_x, usable.bottom() + 1))
         painter.setPen(Qt.NoPen)
@@ -2145,23 +2155,43 @@ class WaveformTimeline(QWidget):
     def mousePressEvent(self, event) -> None:
         if event.button() != Qt.LeftButton or self._duration_ms <= 0:
             return
-        self._dragging = True
-        position_ms = self._x_to_ms(event.position().x())
-        self.seek_requested.emit(position_ms)
+        previous = self._display_position()
+        self._press_ms = self._x_to_ms(event.position().x())
+        self._preview_ms = self._press_ms
+        self._invalidate_playhead(previous)
+        self.scrubbing_changed.emit()
+
+    def mouseMoveEvent(self, event) -> None:
+        if self.scrubbing:
+            previous = self._display_position()
+            self._preview_ms = self._x_to_ms(event.position().x())
+            self._invalidate_playhead(previous)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() != Qt.LeftButton or not self.scrubbing:
+            return
+        position = self._x_to_ms(event.position().x())
+        pressed = self._press_ms
+        self.cancel_scrub()
+        self.seek_requested.emit(position)
         for index, segment in enumerate(self._segments):
-            if segment.start_ms <= position_ms < segment.end_ms:
+            if segment.start_ms <= pressed < segment.end_ms:
                 self.segment_clicked.emit(index)
                 break
         else:
-            if position_ms >= self._duration_ms and self._segments:
+            if pressed >= self._duration_ms and self._segments:
                 self.segment_clicked.emit(len(self._segments) - 1)
 
-    def mouseMoveEvent(self, event) -> None:
-        if self._dragging and self._duration_ms > 0:
-            self.seek_requested.emit(self._x_to_ms(event.position().x()))
+    def cancel_scrub(self) -> None:
+        if self._preview_ms is not None:
+            previous = self._preview_ms
+            self._preview_ms = None
+            self._invalidate_playhead(previous)
+            self.scrubbing_changed.emit()
 
-    def mouseReleaseEvent(self, event) -> None:
-        self._dragging = False
+    def hideEvent(self, event) -> None:
+        self.cancel_scrub()
+        super().hideEvent(event)
 
 
 class ResponseCurveCard(QWidget):

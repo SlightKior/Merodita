@@ -121,6 +121,23 @@ def test_update_status_enables_retry_and_hides_unavailable_links(release_server,
     assert page.release_button.isHidden()
 
 
+@pytest.mark.parametrize(("tag", "expected"), [
+    ("v4.7.5", "当前版本高于"),
+    ("v4.7.5-fix1", "当前已是最新正式版"),
+    ("v4.7.5-fix2", "发现新版本 4.7.5-fix2"),
+    ("v4.7.6", "发现新版本 4.7.6"),
+])
+def test_update_orders_hotfixes_and_next_patch(monkeypatch, release_server, tag, expected):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(about_page, "__version__", "4.7.5-fix1")
+    release_server.body = json.dumps({"tag_name": tag}).encode()
+    release_server.ready.set()
+    page = about_page.AboutPage()
+    page.check_button.click()
+    wait_for(page.check_button.isEnabled)
+    assert expected in page.status_label.text()
+
+
 def test_update_timeout_enables_retry(release_server, monkeypatch):
     app = QApplication.instance() or QApplication([])
     page = about_page.AboutPage()

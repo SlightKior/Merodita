@@ -1,4 +1,4 @@
-Merodita 云试听 4.7.4 Propinquitās
+Merodita 云试听 4.7.5-fix1 Propinquitās
 ====================
 
 一个本地运行的耳机频响模拟播放器。它可以读取本地音乐，按照源耳机和目标耳机的 AutoEQ 频响曲线处理声音，并在处理前后切换 A/B 原声对比；4.6.0 起还可以把原创合成的环境声独立播放或跟随音乐叠入同一条输出流。
@@ -6,7 +6,7 @@ Merodita 云试听 4.7.4 Propinquitās
 安装
 ----
 
-1. 双击 MeroditaSetup-4.7.4.exe。
+1. 双击 MeroditaSetup-4.7.5-fix1.exe。
 2. 按提示选择是否创建桌面快捷方式，然后点击安装。
 3. 安装完成后可以从开始菜单或桌面启动 Merodita 云试听。
 4. 不需要安装 Python，也不需要管理员权限。
@@ -18,7 +18,7 @@ Merodita 云试听 4.7.4 Propinquitās
 便携版
 ------
 
-MeroditaPortable-4.7.4.exe 是单个可执行文件，不需要安装。双击即可运行，适合直接发给别人试用。第一次启动会比安装版稍慢，因为程序需要先解压运行文件。
+MeroditaPortable-<version>.exe 是单个可执行文件，不需要安装。双击即可运行，适合直接发给别人试用。第一次启动会比安装版稍慢，因为程序需要先解压运行文件。
 
 用户数据
 --------
@@ -245,4 +245,4 @@ OTL 表示无输出变压器，OCL 表示无输出耦合电容，二者可以同
 
 应用本身没有做代码签名，Windows SmartScreen 第一次运行时可能提示“未知发布者”。确认文件名和 SHA256SUMS.txt 后再运行即可。
 
-Merodita 云试听 4.7.4 Propinquitās
+Merodita 云试听 4.7.5-fix1 Propinquitās

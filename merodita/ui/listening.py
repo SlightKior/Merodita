@@ -2,10 +2,10 @@
 from functools import lru_cache
 
 import numpy as np
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QEasingCurve, QEvent, QPoint, QPropertyAnimation, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QEasingCurve, QEvent, QLineF, QPoint, QPropertyAnimation, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHeaderView, QHBoxLayout, QLabel, QPushButton, QSlider, QToolButton, QToolTip,
+    QApplication, QFrame, QHeaderView, QHBoxLayout, QLabel, QPushButton, QSlider, QToolButton,
     QTreeView, QVBoxLayout,
 )
 
@@ -45,7 +45,9 @@ class ListeningProgress(QSlider):
         self.setFixedHeight(46)
         self.wave = None
         self.levels = None
-        self.bars = None
+        self._bar_layer = None
+        self._bar_layer_key = None
+        self._hover_ms = None
         self.setRange(0, 0)
         self.setSingleStep(5000)
         self.setPageStep(15000)
@@ -53,7 +55,7 @@ class ListeningProgress(QSlider):
     def sync(self, current, duration, wave):
         if wave is not self.wave:
             self.wave = wave
-            self.bars = None
+            self._bar_layer = None
             self.update()
         self.setRange(0, duration)
         if not self.isSliderDown():
@@ -64,15 +66,17 @@ class ListeningProgress(QSlider):
         if self.levels is not None and len(self.levels) == len(levels):
             levels = np.maximum(levels, self.levels * 0.75)
         self.levels = levels
+        self._bar_layer = None
         self.update()
 
     def clear_spectrum(self):
         if self.levels is not None:
             self.levels = None
+            self._bar_layer = None
             self.update()
 
     def resizeEvent(self, event):
-        self.bars = None
+        self._bar_layer = None
         super().resizeEvent(event)
 
     def position(self, event):
@@ -82,19 +86,34 @@ class ListeningProgress(QSlider):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and self.maximum():
             self.setSliderDown(True)
-            self.setValue(self.position(event))
+            self.mouseMoveEvent(event)
 
     def mouseMoveEvent(self, event):
-        value = self.position(event)
-        if self.isSliderDown():
-            self.setValue(value)
-        if self.maximum():
-            QToolTip.showText(event.globalPosition().toPoint(), f"{value//60000:02}:{value//1000%60:02}", self)
+        self._hover_ms = self.position(event) if self.maximum() else None
+        if self.isSliderDown() and self._hover_ms is not None:
+            self.setValue(self._hover_ms)
+        self.update()
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton and self.isSliderDown():
-            self.setSliderDown(False)
-            self.seek.emit(self.position(event))
+            position = self.position(event)
+            self.setValue(position)
+            self.cancel_scrub()
+            self.seek.emit(position)
+
+    def cancel_scrub(self):
+        self._hover_ms = None
+        self.setSliderDown(False)
+        self.update()
+
+    def leaveEvent(self, event):
+        self._hover_ms = None
+        self.update()
+        super().leaveEvent(event)
+
+    def hideEvent(self, event):
+        self.cancel_scrub()
+        super().hideEvent(event)
 
     def keyPressEvent(self, event):
         before = self.value()
@@ -105,38 +124,55 @@ class ListeningProgress(QSlider):
     def wheelEvent(self, event):
         event.ignore()
 
+    def _wave_layer(self):
+        dpr = self.devicePixelRatioF()
+        color = QColor(COLORS["accent"] if self.levels is not None else COLORS["text"])
+        key = (dpr, color.rgba())
+        if self._bar_layer is not None and self._bar_layer_key == key:
+            return self._bar_layer
+
+        width = max(1, self.width() - 12)
+        y = self.height() - 7
+        bars = []
+        if self.levels is not None and len(self.levels):
+            step = width / len(self.levels)
+            for index, level in enumerate(self.levels):
+                pos = 6 + step * (index + 0.5)
+                bars.append(QLineF(pos, y - 11, pos, y - 12 - float(level) * 22))
+            color.setAlpha(165)
+            thickness = min(step * 0.52, 6)
+        else:
+            count = max(1, width // 7)
+            for i in range(count):
+                start = i * self.wave.bins // count
+                stop = max(start + 1, (i + 1) * self.wave.bins // count)
+                peak = max(self.wave.maximum[start:stop].max(), -self.wave.minimum[start:stop].min())
+                pos = 6 + width * (i + 0.5) / count
+                bars.append(QLineF(pos, y - 10, pos, y - 11 - min(1, float(peak)) * 23))
+            color.setAlpha(92)
+            thickness = 3
+
+        layer = QPixmap(self.size() * dpr)
+        layer.setDevicePixelRatio(dpr)
+        layer.fill(Qt.transparent)
+        painter = QPainter(layer)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(color, thickness, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLines(bars)
+        painter.end()
+        self._bar_layer = layer
+        self._bar_layer_key = key
+        return layer
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         width = max(1, self.width() - 12)
         y = self.height() - 7
         x = 6 + width * self.value() / max(1, self.maximum())
+        if (self.levels is not None and len(self.levels)) or (self.wave is not None and self.wave.bins):
+            painter.drawPixmap(0, 0, self._wave_layer())
         ink = QColor(COLORS["text"])
-        if self.levels is not None and len(self.levels):
-            step = width / len(self.levels)
-            bars = QPainterPath()
-            for index, level in enumerate(self.levels):
-                pos = 6 + step * (index + 0.5)
-                bars.moveTo(pos, y - 11)
-                bars.lineTo(pos, y - 12 - float(level) * 22)
-            color = QColor(COLORS["accent"])
-            color.setAlpha(165)
-            painter.setPen(QPen(color, min(step * 0.52, 6), Qt.SolidLine, Qt.RoundCap))
-            painter.drawPath(bars)
-        elif self.wave is not None and self.wave.bins:
-            if self.bars is None:
-                self.bars = QPainterPath()
-                count = max(1, width // 7)
-                for i in range(count):
-                    start = i * self.wave.bins // count
-                    stop = max(start + 1, (i + 1) * self.wave.bins // count)
-                    peak = max(self.wave.maximum[start:stop].max(), -self.wave.minimum[start:stop].min())
-                    pos = 6 + width * (i + 0.5) / count
-                    self.bars.moveTo(pos, y - 10)
-                    self.bars.lineTo(pos, y - 11 - min(1, float(peak)) * 23)
-            ink.setAlpha(92)
-            painter.setPen(QPen(ink, 3, Qt.SolidLine, Qt.RoundCap))
-            painter.drawPath(self.bars)
         ink.setAlpha(56)
         thick = 4 if self.underMouse() or self.hasFocus() else 2
         painter.setPen(QPen(ink, thick, Qt.SolidLine, Qt.RoundCap))
@@ -147,6 +183,20 @@ class ListeningProgress(QSlider):
         if self.underMouse() or self.isSliderDown() or self.hasFocus():
             painter.setBrush(ink)
             painter.drawEllipse(QPointF(x, y), 3.5, 3.5)
+        preview = self.value() if self.isSliderDown() else self._hover_ms
+        if preview is not None and self.maximum():
+            preview = min(preview, self.maximum())
+            seconds = preview // 1000
+            text = f"{seconds//60:02}:{seconds%60:02}"
+            badge_width = painter.fontMetrics().horizontalAdvance(text) + 14
+            center = 6 + width * preview / self.maximum()
+            left = max(0, min(self.width() - badge_width, center - badge_width / 2))
+            badge = QRectF(left, 2, badge_width, painter.fontMetrics().height() + 4)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(COLORS["panel"]))
+            painter.drawRoundedRect(badge, 6, 6)
+            painter.setPen(QColor(COLORS["text"]))
+            painter.drawText(badge, Qt.AlignCenter, text)
         painter.end()
 
 

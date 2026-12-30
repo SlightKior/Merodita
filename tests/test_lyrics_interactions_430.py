@@ -315,3 +315,37 @@ def test_browse_marker_timestamp_and_seek_button_in_every_layout() -> None:
             view.close()
             view.deleteLater()
             app.processEvents()
+
+
+def test_rapid_lyric_scroll_keeps_display_continuous() -> None:
+    app = _app()
+    raw = "\n".join(f"[00:{i:02}.00]Line {i}" for i in range(20))
+    view = LyricsView(presentation="listening")
+    view.resize(1050, 640)
+    view.set_content(ResolvedLyrics(raw=raw, document=parse_lyrics(raw)), track_id=1, duration_ms=20_000)
+    view.show()
+    app.processEvents()
+    changes = []
+    view.scrolling_changed.connect(changes.append)
+    try:
+        view.set_position(5_000)
+        view.stop_animation()
+        changes.clear()
+        before = view._visual_index
+        assert view._browse_step(8)
+        assert view._browse_index == 13
+        assert view._visual_index == before
+        assert view.scrolling and changes == [True]
+        view._visual_started -= view._duration / 2
+        view._on_animation_tick()
+        middle = view._visual_index
+        assert before < middle < 13
+        assert view._browse_step(-10)
+        assert view._browse_index == 3
+        assert abs(view._visual_index - middle) < 0.1
+        view._visual_started -= view._duration
+        view._on_animation_tick()
+        assert view._visual_index == 3
+        assert not view.scrolling and changes == [True, False]
+    finally:
+        view.close()

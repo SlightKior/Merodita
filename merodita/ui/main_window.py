@@ -311,6 +311,12 @@ class MainWindow(QMainWindow):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._on_tick)
         self._timer.start(60)
+        for view in self._lyrics_views():
+            view.scrolling_changed.connect(self._sync_lyrics_wallpaper)
+        self.timeline.scrubbing_changed.connect(self._sync_scrubbing)
+        for progress in (self.immersive_page.progress, self.listening_progress):
+            progress.sliderPressed.connect(self._sync_scrubbing)
+            progress.sliderReleased.connect(self._sync_scrubbing)
         self._load_initial_state()
         self._setup_tray()
         app = QApplication.instance()
@@ -1770,6 +1776,7 @@ class MainWindow(QMainWindow):
                 self._toggle_play()
             return
 
+        self._cancel_scrubbing()
         track_fades = []
         self.favorite_button.clear_feedback()
         if (self._current_track is not None and self._current_track.id != track.id
@@ -1873,6 +1880,7 @@ class MainWindow(QMainWindow):
             fade.begin()
 
     def _clear_current_track_ui(self) -> None:
+        self._cancel_scrubbing()
         self._cancel_cover_motion()
         self.album_tile.card.track_fade.clear()
         self.favorite_button.clear_feedback()
@@ -2541,6 +2549,18 @@ class MainWindow(QMainWindow):
 
     # 时间轴与播放
 
+    def _is_scrubbing(self) -> bool:
+        return (self.timeline.scrubbing or self.listening_progress.isSliderDown()
+                or self.immersive_page.progress.isSliderDown())
+
+    def _sync_scrubbing(self) -> None:
+        self.wallpaper.set_scrubbing(self._is_scrubbing())
+
+    def _cancel_scrubbing(self) -> None:
+        self.timeline.cancel_scrub()
+        self.listening_progress.cancel_scrub()
+        self.immersive_page.progress.cancel_scrub()
+
     def _on_timeline_seek(self, position_ms: int) -> None:
         if self._current_track is None:
             return
@@ -2870,6 +2890,7 @@ class MainWindow(QMainWindow):
                     view.set_position(position)
             if (
                 self.player.finished
+                and not self._is_scrubbing()
                 and not self._finished_handled
                 and not self._render_pending
             ):
@@ -3406,12 +3427,13 @@ class MainWindow(QMainWindow):
             else (self._current_track.duration_ms if self._current_track is not None else 0)
         )
         current = max(0, min(duration, self._playhead_ms))
-        self.time_label.setText(
-            f"{format_timecode(current, compact=True)} / {format_timecode(duration, compact=True)}"
-        )
+        time_text = f"{format_timecode(current, compact=True)} / {format_timecode(duration, compact=True)}"
+        if self.time_label.text() != time_text:
+            self.time_label.setText(time_text)
 
         page = self.immersive_page
-        page.time.setText(self.time_label.text())
+        if page.time.text() != time_text:
+            page.time.setText(time_text)
         options = self.wallpaper.options
         result = self._current_result
         wave = result.waveform if result and options.waveform and not options.spectrum else None
@@ -3419,7 +3441,8 @@ class MainWindow(QMainWindow):
             progress.sync(current, duration, wave)
             if options.spectrum and progress.isVisible() and result:
                 samples = result.dry if self.player.original_mode else result.processed
-                progress.show_spectrum(samples, result.sample_rate, current)
+                if not progress.isSliderDown():
+                    progress.show_spectrum(samples, result.sample_rate, current)
             else:
                 progress.clear_spectrum()
 
@@ -3825,6 +3848,9 @@ class MainWindow(QMainWindow):
             self._sync_lyrics_presentation(_from_motion=True)
         if hasattr(self, "album_tile"):
             self.album_tile.card.setFocus(Qt.FocusReason.MouseFocusReason)
+
+    def _sync_lyrics_wallpaper(self) -> None:
+        self.wallpaper.set_lyrics_scrolling(any(view.scrolling for view in self._lyrics_views()))
 
     def _lyrics_views(self) -> list[LyricsView]:
         views: list[LyricsView] = []

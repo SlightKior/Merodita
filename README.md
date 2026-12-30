@@ -3,24 +3,27 @@
 <p align="center">用一副耳机，在同一首歌里听出不同耳机的调音差异。</p>
 
 <p align="center">
-  <strong>4.7.4 Propinquitās</strong> · Windows 10 / 11 x64<br>
-  <a href="https://github.com/SlightKior/Merodita/releases/tag/v4.7.4"><strong>下载 4.7.4</strong></a>　·　
+  <strong>4.7.5-fix1 Propinquitās</strong> · Windows 10 / 11 x64<br>
+  <a href="https://github.com/SlightKior/Merodita/releases/tag/v4.7.5-fix1"><strong>下载 4.7.5-fix1</strong></a>　·　
   <a href="USER_GUIDE.txt">使用指南</a>
 </p>
 
-<!-- 每次发布时替换 docs/screenshots/ 中的同名图片。仅最新版展示截图，历史版本保留文字介绍。 -->
+<!-- 仅最新版展示截图，历史版本保留文字介绍。 -->
 
-![Merodita 4.7.4 专业布局与展开后的右侧栏](docs/screenshots/sidebar-474.png)
+![Merodita 4.7.5-fix1 聆听布局与进度预览](docs/screenshots/listening-475-fix1.png)
 
 Merodita 是一款支持离线使用的 Windows 本地音乐播放器。选择正在佩戴的耳机和想试听的型号，它会根据两条频响曲线的差异对音乐做补偿。播放时点击 **A/B 原声**，就能在同一段音乐里对比人声、低频和高频的变化。
 
-## 4.7.4 Propinquitās
+## 4.7.5-fix1 Propinquitās
 
-- **右栏更流畅。** 右栏和主界面同步改变宽度，展开和收起期间复用时间轴波形，减少逐帧重绘造成的卡顿。
-- **应用内更新。** 在「设置 → 关于」查看 GitHub 发布说明。确认后，安装版会校验安装包、备份资料库和设置，并原地升级。
+- 聆听与专业布局的进度条随鼠标即时预览，松手时定位并同步歌词。
+- 聆听布局使用内嵌时间提示，缓存频谱和波形以减少拖动时的重绘。
+- 从 4.7.4 升级时，请在本页下载新版安装包并直接运行，原有曲库和设置会保留。
 
 ## 之前的 4.7.x 改进
 
+- **4.7.5**：改善歌词跟随和连续滚动，减少动态壁纸与歌词同时重绘的开销。
+- **4.7.4**：让专业布局的右栏展开更流畅，在「设置 → 关于」加入应用内更新。
 - **4.7.3**：主界面和侧栏同步过渡，为聆听、素材库、设置和歌单切换加入衔接动画。
 - **4.7.2**：优化歌单和素材库滚动，为聆听模式左侧歌单加入展开动画。
 - **4.7.1**：改善选歌和耳机选择器的滚轮响应。
@@ -79,7 +82,7 @@ Merodita 是一款支持离线使用的 Windows 本地音乐播放器。选择�
 ### 界面与托盘
 
 - 在“设置 > 常规 > 界面风格”选择现代（默认）或经典。风格和配色独立，可在同一页的“界面配色”选择雾蓝、柔霞、暗蓝、暗紫等 13 款配色。新安装默认雾蓝，升级保留原有配色。
-- 渐变背景固定，不随专辑封面动态取色，也不支持自定义背景图片。
+- 可为不同界面选用图片、视频或内置动态壁纸。
 - 3.1.1 修复了选择“隐藏到托盘，继续播放”后关闭主窗口可能导致程序退出的问题。托盘可用时，单击或双击托盘图标可恢复窗口，右键菜单可退出程序。
 - 主试听区保留三列布局，从左到右是专辑封面、源耳机和目标耳机。
 - 源耳机和目标耳机各由上下两个等宽矩形组成：上方是耳机图片，没有图片时显示耳机名称；下方是以 1 kHz 归零的频响曲线。
@@ -160,7 +163,7 @@ foreach ($mode in 'onedir', 'onefile') {
 }
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\packaging\MeroditaInstaller.iss
 if ($LASTEXITCODE -ne 0) { throw '安装器编译失败' }
-Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.7.4.exe
+Copy-Item .\release_build\onefile\dist\MeroditaPortable.exe .\release\MeroditaPortable-4.7.5-fix1.exe
 Copy-Item .\USER_GUIDE.txt, .\THIRD_PARTY_NOTICES.txt .\release\
 ```
 

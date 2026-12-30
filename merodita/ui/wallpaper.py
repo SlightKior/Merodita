@@ -129,6 +129,8 @@ class Wallpaper(QWidget):
         self.suspended = False
         self.picker_open = False
         self.transition_active = False
+        self.lyrics_scrolling = False
+        self.scrubbing = False
         self._scroll_idle = QTimer(self)
         self._scroll_idle.setSingleShot(True)
         self._scroll_idle.setInterval(100)
@@ -271,6 +273,16 @@ class Wallpaper(QWidget):
         if not was_scrolling:
             self.sync()
 
+    def set_lyrics_scrolling(self, scrolling):
+        if self.lyrics_scrolling != scrolling:
+            self.lyrics_scrolling = scrolling
+            self.sync()
+
+    def set_scrubbing(self, active):
+        if self.scrubbing != active:
+            self.scrubbing = active
+            self.sync()
+
     def sync(self):
         visible = (not self.suspended and not self.picker_open and self.isVisible()
                    and not self.window().isMinimized() and not self.error)
@@ -291,7 +303,9 @@ class Wallpaper(QWidget):
                     else:
                         decoder.pause()
         paint_motion = active and not self.transition_active and not self._scroll_idle.isActive()
-        if paint_motion and self.options.mode in ANIMATED:
+        # Keep the composed frame while moving text. Rendering a second animated
+        # layer in the same backing-store update can exceed the frame budget.
+        if paint_motion and not (self.lyrics_scrolling or self.scrubbing) and self.options.mode in ANIMATED:
             interval = round(1000 / self.options.fps)
             if not self.clock.isActive():
                 self.last_tick = time.monotonic()

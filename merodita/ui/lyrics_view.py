@@ -81,6 +81,7 @@ class LyricsView(QWidget):
 
     back_requested = Signal()
     seek_requested = Signal(int)
+    scrolling_changed = Signal(bool)
 
     def __init__(
         self, parent: QWidget | None = None, *, presentation: str = "standard"
@@ -148,6 +149,7 @@ class LyricsView(QWidget):
         self._visual_to = 0.0
         self._visual_started = 0.0
         self._animating = False
+        self._scrolling = False
         self._dwell_ms = KAOMOJI_DWELL_DEFAULT_MS
         self._kaomoji_index = 0
         self._kaomoji_phase_started = time.monotonic()
@@ -160,6 +162,7 @@ class LyricsView(QWidget):
         self._plain_motion.setDuration(140)
         self._plain_motion.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._plain_motion.valueChanged.connect(self._set_plain_scroll)
+        self._plain_motion.stateChanged.connect(self._sync_scrolling)
         self._browse_timer = QTimer(self)
         self._browse_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._browse_timer.setSingleShot(True)
@@ -337,7 +340,7 @@ class LyricsView(QWidget):
             return self._browse_index
         return self._current_index
 
-    def _animate_visual(self, *, animate: bool) -> None:
+    def _animate_visual(self, *, animate: bool, continuous: bool = False) -> None:
         index = self._display_index()
         target = float(index) if index >= 0 else -0.8
         now = time.monotonic()
@@ -346,12 +349,15 @@ class LyricsView(QWidget):
             self._visual_index, self._velocity = self._sample_motion(phase)
         if animate and self.motion_enabled and self.isVisible() and abs(target - self._visual_index) > 0.0001:
             delta = target - self._visual_index
-            self._duration = (0.17 if self._browse_index is not None else LYRIC_ANIMATION_SECONDS) / self.pace
+            duration = LYRIC_ANIMATION_SECONDS
+            if self._browse_index is not None:
+                duration = min(0.55, 0.18 + 0.055 * max(0.0, abs(delta) - 1.0))
+            self._duration = duration / self.pace
             if self._browse_index is None and 0 <= index < len(self._times) - 1:
                 interval = (self._times[index + 1] - self._times[index]) / 1000
                 self._duration = min(self._duration, max(0.12, interval * 0.8))
             # Bound travel on seeks, retain forward velocity on rapid lines.
-            if abs(delta) > 4:
+            if abs(delta) > 4 and not continuous:
                 self._visual_index = target - math.copysign(1.4, delta)
                 self._velocity = 0.0
             self._phase = 0.0
@@ -391,7 +397,7 @@ class LyricsView(QWidget):
             self._place_browse_button()
             self.browse_button.show()
             self._browse_seek.setEnabled(True)
-            self._animate_visual(animate=True)
+            self._animate_visual(animate=True, continuous=True)
         return True
 
     def _place_browse_button(self) -> None:
@@ -410,7 +416,20 @@ class LyricsView(QWidget):
         if self._browse_index is not None:
             self._activate_line(self._browse_index)
 
+    @property
+    def scrolling(self) -> bool:
+        return self._scrolling
+
+    def _sync_scrolling(self) -> None:
+        scrolling = self.isVisible() and (
+            self._animating or self._plain_motion.state() == QVariantAnimation.State.Running
+        )
+        if scrolling != self._scrolling:
+            self._scrolling = scrolling
+            self.scrolling_changed.emit(scrolling)
+
     def _sync_timer(self) -> None:
+        self._sync_scrolling()
         if not self.isVisible():
             self._timer.stop()
             return
@@ -501,9 +520,13 @@ class LyricsView(QWidget):
         super().hideEvent(event)
 
     def stop_animation(self) -> None:
+        if self._animating:
+            self._visual_index = self._visual_to
+            self._animating = False
         self._timer.stop()
         self._browse_timer.stop()
         self._plain_motion.stop()
+        self._sync_scrolling()
 
     def _paint_background(self, painter: QPainter) -> None:
         self._paint_background_base(painter)

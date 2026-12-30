@@ -2,7 +2,10 @@
 
 #define AppName "Merodita 云试听"
 #ifndef AppVersion
-#define AppVersion "4.7.4"
+#define AppVersion "4.7.5-fix1"
+#endif
+#ifndef AppFileVersion
+#define AppFileVersion "4.7.5.1"
 #endif
 #define AppPublisher "Merodita"
 #define AppExeName "Merodita.exe"
@@ -13,7 +16,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion={#AppVersion}.0
+VersionInfoVersion={#AppFileVersion}
 VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} 安装程序
 VersionInfoCompany={#AppPublisher}

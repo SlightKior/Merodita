@@ -25,6 +25,12 @@ UPDATE_TIMEOUT_MS = 10_000
 DOWNLOAD_TIMEOUT_MS = 30_000
 DOWNLOAD_HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 MAX_METADATA_BYTES = 1024 * 1024
+RELEASE_VERSION = re.compile(r"v?([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(?:-fix([1-9][0-9]{0,8}))?")
+
+
+def _release_version_key(version: str) -> tuple[int, ...]:
+    match = RELEASE_VERSION.fullmatch(version)
+    return tuple(int(part or "0") for part in match.groups()) if match else ()
 
 
 @dataclass(frozen=True)
@@ -212,13 +218,12 @@ class AboutPage(QWidget):
             return "无法识别 GitHub 返回的版本信息。"
         if release.get("draft") or release.get("prerelease") or not isinstance(tag, str):
             return "无法识别 GitHub 返回的正式版本。"
-        match = re.fullmatch(r"v?([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})", tag)
-        if match is None:
+        latest = _release_version_key(tag)
+        if not latest:
             return "无法识别 GitHub 返回的正式版本。"
 
-        latest = tuple(map(int, match.groups()))
-        current = tuple(map(int, __version__.split(".")))
-        version = ".".join(match.groups())
+        current = _release_version_key(__version__)
+        version = tag.removeprefix("v")
         if latest > current:
             self._release_url = QUrl(f"{REPOSITORY_URL}/releases/tag/{tag}")
             self.release_button.show()
